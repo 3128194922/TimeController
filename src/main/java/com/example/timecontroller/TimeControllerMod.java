@@ -1,6 +1,7 @@
 package com.example.timecontroller;
 
 import com.example.timecontroller.command.TimeControllerCommand;
+import com.example.timecontroller.config.SlowMotionConfig;
 import com.example.timecontroller.data.TimeSlowData;
 import com.example.timecontroller.data.TimeSlowSavedData;
 import com.example.timecontroller.network.ModMessages;
@@ -14,7 +15,10 @@ import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.ModLoadingContext;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.config.ModConfig;
+import net.minecraftforge.fml.event.config.ModConfigEvent;
 import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
 import org.slf4j.Logger;
 
@@ -31,6 +35,8 @@ public class TimeControllerMod {
     public TimeControllerMod() {
         // 在 mod loading 阶段强制创建 SimpleChannel (注册窗口此时开启)
         ModMessages.init();
+        // SERVER config: 由 Forge 自动同步到客户端,保证慢动画参数双端一致
+        ModLoadingContext.get().registerConfig(ModConfig.Type.SERVER, SlowMotionConfig.SPEC);
         // Forge event bus (游戏事件: tick, player login, commands)
         MinecraftForge.EVENT_BUS.register(this);
     }
@@ -44,6 +50,17 @@ public class TimeControllerMod {
         public static void onCommonSetup(FMLCommonSetupEvent event) {
             event.enqueueWork(ModMessages::register);
             LOGGER.info("TimeController network registration queued");
+        }
+
+        // 服务端加载/重载,以及客户端收到同步的 SERVER config 时都会触发
+        @SubscribeEvent
+        public static void onConfigLoading(ModConfigEvent.Loading event) {
+            SlowMotionConfig.parse(event.getConfig());
+        }
+
+        @SubscribeEvent
+        public static void onConfigReloading(ModConfigEvent.Reloading event) {
+            SlowMotionConfig.parse(event.getConfig());
         }
     }
 

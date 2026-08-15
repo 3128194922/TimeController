@@ -25,9 +25,6 @@ public class TimeSlowSavedData extends SavedData {
     /** casterUUID → 时缓配置 (一个施法者最多一条) */
     private final Map<UUID, TimeSlowData> activeSlows = new HashMap<>();
 
-    /** 实体 tick 累加器: entityUUID → 累加值 (用于平滑跳 tick) */
-    private final Map<UUID, Double> tickAccumulators = new HashMap<>();
-
     // ── 获取/管理 ──
 
     public Collection<TimeSlowData> getAllSlows() {
@@ -60,35 +57,6 @@ public class TimeSlowSavedData extends SavedData {
         return activeSlows.values().stream()
                 .filter(d -> d.affectsEntity(entity, level, currentTick))
                 .max(Comparator.comparingInt(TimeSlowData::percentage));
-    }
-
-    /**
-     * 判断某实体本 tick 是否应该被 tick (基于百分比累加器)
-     * <p>
-     * 累加器机制: 每 tick 累加 effectiveRate, >=1.0 时允许 tick 并减 1.0
-     * 保证减速分布均匀 (如 50% → 严格每2tick tick1次)
-     */
-    public boolean shouldTickEntity(Entity entity, ServerLevel level, long currentTick) {
-        Optional<TimeSlowData> slowOpt = getEffectiveSlow(entity, level, currentTick);
-        if (slowOpt.isEmpty()) {
-            // 不受时缓影响,清除累加器,正常 tick
-            tickAccumulators.remove(entity.getUUID());
-            return true;
-        }
-
-        double rate = slowOpt.get().effectiveTickRate();
-        if (rate <= 0.0) {
-            // 100% 时停,永不 tick
-            return false;
-        }
-
-        double acc = tickAccumulators.getOrDefault(entity.getUUID(), 0.0) + rate;
-        if (acc >= 1.0) {
-            tickAccumulators.put(entity.getUUID(), acc - 1.0);
-            return true;
-        }
-        tickAccumulators.put(entity.getUUID(), acc);
-        return false;
     }
 
     /**
