@@ -108,7 +108,48 @@ public class ClientTimeSlowManager {
         };
     }
 
+    /**
+     * 获取影响某世界坐标的时缓速率 (用于粒子/音效等位置驱动效果)。
+     * 与服务端 {@code TimeSlowSavedData#getRateAt} 镜像: 取所有生效时缓的最慢值。
+     */
+    public static double getRateAt(double x, double y, double z) {
+        if (activeSlows.isEmpty()) return 1.0;
+        ClientLevel level = Minecraft.getInstance().level;
+        if (level == null) return 1.0;
+        long now = level.getGameTime();
+        double rate = 1.0;
+        for (TimeSlowData d : activeSlows.values()) {
+            if (d.isExpired(now)) continue;
+            double r = switch (d.mode()) {
+                case GLOBAL -> d.effectiveTickRate();
+                case SPHERE_FOLLOW -> {
+                    Player caster = level.getPlayerByUUID(d.casterUUID());
+                    yield caster != null && caster.distanceToSqr(x, y, z) <= d.radius() * d.radius()
+                            ? d.effectiveTickRate() : 1.0;
+                }
+                case SPHERE_FIXED -> {
+                    Vec3 c = d.fixedCenter();
+                    yield c != null && new Vec3(x, y, z).distanceToSqr(c)
+                            <= d.radius() * d.radius() ? d.effectiveTickRate() : 1.0;
+                }
+                case TARGETS -> 1.0;
+            };
+            rate = Math.min(rate, r);
+        }
+        return rate;
+    }
+
     public static void clear() {
         activeSlows.clear();
+    }
+
+    /**
+     * 视角玩家所在位置的时缓速率 (用于 Create 渲染动画时钟等本地视角效果)。
+     * 位置级判定,无实体豁免——施法者站在自己的时缓球内时动画同样减速。
+     */
+    public static double getLocalPlayerRate() {
+        LocalPlayer player = Minecraft.getInstance().player;
+        if (player == null) return 1.0;
+        return getRateAt(player.getX(), player.getY(), player.getZ());
     }
 }

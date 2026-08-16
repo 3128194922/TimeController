@@ -2,8 +2,11 @@ package com.example.timecontroller;
 
 import com.example.timecontroller.command.TimeControllerCommand;
 import com.example.timecontroller.config.SlowMotionConfig;
+import com.example.timecontroller.data.ProjectileGravityManager;
+import com.example.timecontroller.data.ProjectileGravityReloadListener;
 import com.example.timecontroller.data.TimeSlowData;
 import com.example.timecontroller.data.TimeSlowSavedData;
+import com.example.timecontroller.network.GravityTableSyncS2CPacket;
 import com.example.timecontroller.network.ModMessages;
 import com.example.timecontroller.network.TimeSlowSyncS2CPacket;
 import com.example.timecontroller.network.TimeSlowUpdateS2CPacket;
@@ -11,6 +14,7 @@ import com.mojang.logging.LogUtils;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.AddReloadListenerEvent;
 import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
@@ -71,6 +75,12 @@ public class TimeControllerMod {
         TimeControllerCommand.register(event.getDispatcher());
     }
 
+    // 数据包加载/重载 (/reload) 时重建重力表并同步在线玩家
+    @SubscribeEvent
+    public void onAddReloadListeners(AddReloadListenerEvent event) {
+        event.addListener(new ProjectileGravityReloadListener());
+    }
+
     @SubscribeEvent
     public void onServerTick(TickEvent.ServerTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
@@ -93,6 +103,9 @@ public class TimeControllerMod {
         TimeSlowSavedData data = TimeSlowSavedData.get(server);
         List<TimeSlowData> slows = new ArrayList<>(data.getAllSlows());
         ModMessages.sendToPlayer(new TimeSlowSyncS2CPacket(slows), player);
+        // 同步数据包重力表,保证客户端慢动作补偿与服务端一致
+        ModMessages.sendToPlayer(
+                new GravityTableSyncS2CPacket(ProjectileGravityManager.getServerTable()), player);
     }
 
     @SubscribeEvent

@@ -1,11 +1,14 @@
 package com.example.timecontroller.util;
 
 import com.example.timecontroller.config.SlowMotionConfig;
+import com.example.timecontroller.data.ProjectileGravityManager;
+import com.example.timecontroller.mixin.accessor.AbstractArrowAccessor;
+import com.example.timecontroller.mixin.accessor.ThrowableProjectileAccessor;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.entity.projectile.LlamaSpit;
 import net.minecraft.world.entity.projectile.Projectile;
-import net.minecraft.world.entity.projectile.ThrownPotion;
 import net.minecraft.world.entity.projectile.ThrowableProjectile;
 import net.minecraft.world.phys.Vec3;
 
@@ -31,7 +34,10 @@ import net.minecraft.world.phys.Vec3;
  *       对 AI 步行、重力坠落、外力推动等一切位移来源生效;
  *       动画/AI 决策/计时器仍以全速运行 (位移与动画节奏脱节是此方案的已知取舍)。</li>
  * </ul>
- * rate=0 (完全时停) 或命中冻结黑名单时,直接跳过 tick,双端同时冻结。
+ * 完全时停 (rate=0) 或冻结黑名单时跳过 tick:
+ * 新实体 (tickCount=0) 允许 tick 一次完成出生初始化 (参考 MegaTimeStop 的做法,
+ * 避免出生插值未完成导致的抖动);已落地的箭直接冻结;
+ * 其余实体冻结但保留动量 (解冻后继续原轨迹),仅清除受击中生物的击退速度。
  */
 public final class EntitySlowHelper {
 
@@ -54,7 +60,27 @@ public final class EntitySlowHelper {
             return;
         }
         if (rate <= 0.0 || SlowMotionConfig.isFrozen(entity)) {
-            // 完全时停 / 黑名单实体: 冻结 (双端同时冻结,位置一致)
+            // 完全时停 / 黑名单: 冻结 (双端同时冻结,位置一致)
+            if (isLandedArrow(entity)) {
+                return;
+            }
+            if (entity.tickCount == 0) {
+                // 新实体允许 tick 一次完成出生初始化
+                tick.run();
+                return;
+            }
+            entity.setOldPosAndRot();
+            // 保留动量: 冻结中的箭/掉落物等解冻后要继续原轨迹 (否则会原地坠落)。
+            // 只清除受击中生物的击退速度 (时缓施法者攻击不受无敌帧限制,
+            // 冻结期间会累积多次击退,不清除会在解冻瞬间被弹飞)
+            if (entity instanceof LivingEntity living && living.hurtTime > 0) {
+                entity.setDeltaMovement(Vec3.ZERO);
+            }
+            return;
+        }
+
+        // 已落地的箭: 冻结在原地,不做任何速度/位移变换
+        if (isLandedArrow(entity)) {
             return;
         }
 
@@ -68,6 +94,14 @@ public final class EntitySlowHelper {
         }
 
         tick.run();
+
+        if (isLandedArrow(entity)) {
+            // 本 tick 内落地: 原版已把命中后的速度衰减为 0,
+            // 跳过缩放/重力补偿并清空残留,否则补偿公式会给已落地的箭
+            // 一个向上的速度,导致解冻后"漂浮再落地"
+            entity.setDeltaMovement(Vec3.ZERO);
+            return;
+        }
 
         if (projectile) {
             // 反缩放速度; drag 乘性自动恢复,只有加性重力被放大 1/rate,需补回
@@ -90,19 +124,31 @@ public final class EntitySlowHelper {
         }
     }
 
+    private static boolean isLandedArrow(Entity entity) {
+        return entity instanceof AbstractArrow arrow && ((AbstractArrowAccessor) arrow).isInGround();
+    }
+
     /**
-     * 解析抛射体重力: 配置覆盖 &gt; 原版 instanceof 重力表 &gt; 0 (未知不补偿)。
+     * 解析抛射体重力,优先级:
+     * SERVER config 覆盖 &gt; 数据包重力表 (projectile_gravity/) &gt; 原版基类兜底 &gt; 0 (不补偿)。
      */
     private static double resolveGravity(Entity entity) {
         Double override = SlowMotionConfig.getGravityOverride(entity);
         if (override != null) {
             return override;
         }
-        if (entity instanceof AbstractArrow) return 0.05;      // 箭/三叉戟/弩箭
-        if (entity instanceof ThrownPotion) return 0.05;       // 喷溅药水
-        if (entity instanceof ThrowableProjectile) return 0.03; // 雪球/鸡蛋/末影珍珠等
+        Double fromDatapack = ProjectileGravityManager.lookup(entity);
+        if (fromDatapack != null) {
+            return fromDatapack;
+        }
+        // ThrowableProjectile#getGravity 为 protected,通过 invoker 虚调用,
+        // mod 子类的覆写 (如 AlexsCaves gumball=0.08) 自动生效
+        if (entity instanceof ThrowableProjectile throwable) {
+            return ((ThrowableProjectileAccessor) throwable).callGetGravity();
+        }
+        if (entity instanceof AbstractArrow) return 0.05; // 箭/三叉戟/弩箭 (原版硬编码)
         if (entity instanceof LlamaSpit) return 0.06;
-        // 火焰弹/潜影贝子弹/烟花等无重力或自定义移动,不补偿
+        // 火焰弹/潜影贝子弹/烟花/IRONS 法术弹等无重力或自定义移动,不补偿
         return 0.0;
     }
 }

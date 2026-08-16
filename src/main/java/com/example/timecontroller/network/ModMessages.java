@@ -50,6 +50,12 @@ public class ModMessages {
                 .decoder(TimeSlowUpdateS2CPacket::new)
                 .consumerMainThread(TimeSlowUpdateS2CPacket::handle)
                 .add();
+
+        INSTANCE.messageBuilder(GravityTableSyncS2CPacket.class, nextId(), NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(GravityTableSyncS2CPacket::encode)
+                .decoder(GravityTableSyncS2CPacket::new)
+                .consumerMainThread(GravityTableSyncS2CPacket::handle)
+                .add();
     }
 
     /** 向所有玩家广播更新包 */

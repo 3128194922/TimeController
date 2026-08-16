@@ -1,11 +1,13 @@
 package com.example.timecontroller.data;
 
 import com.example.timecontroller.TimeControllerMod;
+import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.phys.Vec3;
@@ -57,6 +59,49 @@ public class TimeSlowSavedData extends SavedData {
         return activeSlows.values().stream()
                 .filter(d -> d.affectsEntity(entity, level, currentTick))
                 .max(Comparator.comparingInt(TimeSlowData::percentage));
+    }
+
+    /**
+     * 获取影响某坐标的时缓速率 (用于方块/计划 tick/BE tick)。
+     * 与实体判定不同: 施法者与玩家豁免不适用 (位置无身份),TARGETS 模式不适用。
+     * 多条重叠取最慢;不受影响返回 1.0。
+     */
+    public double getRateAt(ServerLevel level, BlockPos pos, long currentTick) {
+        if (activeSlows.isEmpty()) return 1.0;
+        double rate = 1.0;
+        for (TimeSlowData d : activeSlows.values()) {
+            if (d.isExpired(currentTick)) continue;
+            double r = switch (d.mode()) {
+                case GLOBAL -> d.effectiveTickRate();
+                case SPHERE_FIXED -> {
+                    Vec3 c = d.fixedCenter();
+                    yield c != null && pos.distToCenterSqr(c.x, c.y, c.z) <= d.radius() * d.radius()
+                            ? d.effectiveTickRate() : 1.0;
+                }
+                case SPHERE_FOLLOW -> {
+                    ServerPlayer caster = level.getServer().getPlayerList().getPlayer(d.casterUUID());
+                    yield caster != null && pos.distToCenterSqr(caster.getX(), caster.getY(), caster.getZ())
+                            <= d.radius() * d.radius() ? d.effectiveTickRate() : 1.0;
+                }
+                case TARGETS -> 1.0; // 目标列表模式仅作用于实体
+            };
+            rate = Math.min(rate, r);
+        }
+        return rate;
+    }
+
+    /**
+     * GLOBAL 模式时缓的最小速率 (无全局时缓返回 1.0)。
+     * 用于世界级系统 (天气) — 这类资源是维度共享的,只有全局时缓能影响。
+     */
+    public double getGlobalRate(long currentTick) {
+        double rate = 1.0;
+        for (TimeSlowData d : activeSlows.values()) {
+            if (d.mode() == TimeSlowMode.GLOBAL && !d.isExpired(currentTick)) {
+                rate = Math.min(rate, d.effectiveTickRate());
+            }
+        }
+        return rate;
     }
 
     /**

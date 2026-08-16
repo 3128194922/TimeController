@@ -6,12 +6,21 @@
   "package": "com.example.timecontroller.mixin",
   "mixins": [
     "ClientboundMoveEntityPacketAccessor",
+    "LevelMixin",
     "LivingEntityMixin",
     "ServerGamePacketListenerImplMixin",
-    "ServerLevelMixin"
+    "ServerLevelMixin",
+    "accessor.AbstractArrowAccessor",
+    "accessor.ThrowableProjectileAccessor"
   ],
   "client": [
-    "ClientLevelMixin"
+    "ClientLevelMixin",
+    "accessor.MinecraftAccessor",
+    "accessor.ParticleAccessor",
+    "client.AnimationTickHolderMixin",
+    "client.FrameUniformsMixin",
+    "client.ParticleEngineMixin",
+    "client.SoundEngineMixin"
   ],
   "injectors": {
     "defaultRequire": 1
