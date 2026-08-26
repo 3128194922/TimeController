@@ -1,6 +1,6 @@
 # TimeController
 
-多人时间缓慢 / 时停 Mod (Forge 1.20.1)
+多人时间缓慢 / 时停 Mod (Forge 1.20.1)。本mod由AI编写。
 
 ## 参考MOD
 https://github.com/Mega32K/MegaTimeStop?tab=License-1-ov-file
