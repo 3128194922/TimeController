@@ -105,23 +105,36 @@ public class TimeSlowSavedData extends SavedData {
         for (TimeSlowData d : activeSlows.values()) {
             if (d.isExpired(currentTick)) continue;
             if (!d.isInDimension(dimensionId)) continue;
-            double r = switch (d.mode()) {
-                case GLOBAL -> d.effectiveTickRate();
-                case SPHERE_FIXED -> {
-                    Vec3 c = d.fixedCenter();
-                    yield c != null && pos.distToCenterSqr(c.x, c.y, c.z) <= d.radius() * d.radius()
-                            ? d.effectiveTickRate() : 1.0;
-                }
-                case SPHERE_FOLLOW -> {
-                    ServerPlayer caster = level.getServer().getPlayerList().getPlayer(d.casterUUID());
-                    yield caster != null && pos.distToCenterSqr(caster.getX(), caster.getY(), caster.getZ())
-                            <= d.radius() * d.radius() ? d.effectiveTickRate() : 1.0;
-                }
-                case TARGETS -> 1.0; // 目标列表模式仅作用于实体
-            };
+            ServerPlayer caster = d.mode() == TimeSlowMode.SPHERE_FOLLOW
+                    ? level.getServer().getPlayerList().getPlayer(d.casterUUID())
+                    : null;
+            Vec3 casterPos = caster != null ? caster.position() : null;
+            ResourceLocation casterDimensionId = caster != null ? caster.serverLevel().dimension().location() : null;
+            double r = rateAtPosition(d, dimensionId, currentTick,
+                    pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, casterPos, casterDimensionId);
             rate = Math.min(rate, r);
         }
         return rate;
+    }
+
+    static double rateAtPosition(TimeSlowData slow, ResourceLocation levelDimensionId, long currentTick,
+                                 double x, double y, double z, Vec3 casterPos, ResourceLocation casterDimensionId) {
+        if (slow.isExpired(currentTick) || !slow.isInDimension(levelDimensionId)) {
+            return 1.0;
+        }
+        return switch (slow.mode()) {
+            case GLOBAL -> slow.effectiveTickRate();
+            case SPHERE_FIXED -> {
+                Vec3 center = slow.fixedCenter();
+                yield center != null && new Vec3(x, y, z).distanceToSqr(center) <= slow.radius() * slow.radius()
+                        ? slow.effectiveTickRate() : 1.0;
+            }
+            case SPHERE_FOLLOW -> casterPos != null
+                    && slow.isInDimension(casterDimensionId)
+                    && new Vec3(x, y, z).distanceToSqr(casterPos) <= slow.radius() * slow.radius()
+                    ? slow.effectiveTickRate() : 1.0;
+            case TARGETS -> 1.0;
+        };
     }
 
     /**

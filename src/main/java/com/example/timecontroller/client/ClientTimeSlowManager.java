@@ -1,6 +1,7 @@
 package com.example.timecontroller.client;
 
 import com.example.timecontroller.data.TimeSlowData;
+import com.example.timecontroller.data.TimeSlowMode;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
@@ -57,8 +58,25 @@ public class ClientTimeSlowManager {
         LocalPlayer player = Minecraft.getInstance().player;
         ClientLevel level = Minecraft.getInstance().level;
         if (player == null || level == null) return false;
-        TimeSlowData slow = activeSlows.get(player.getUUID());
-        return slow != null && slow.isInDimension(level.dimension().location());
+        UUID playerUuid = player.getUUID();
+        ResourceLocation dimensionId = level.dimension().location();
+        long now = level.getGameTime();
+        Vec3 playerPos = player.position();
+        for (TimeSlowData slow : activeSlows.values()) {
+            Vec3 casterPos = null;
+            ResourceLocation casterDimensionId = null;
+            if (slow.mode() == TimeSlowMode.SPHERE_FOLLOW) {
+                Player caster = level.getPlayerByUUID(slow.casterUUID());
+                if (caster != null) {
+                    casterPos = caster.position();
+                    casterDimensionId = caster.level().dimension().location();
+                }
+            }
+            if (affectsPlayer(slow, playerUuid, dimensionId, now, playerPos, casterPos, casterDimensionId)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public static Optional<TimeSlowData> getSlow(UUID casterUUID) {
@@ -115,6 +133,27 @@ public class ClientTimeSlowManager {
                 yield dx * dx + dy * dy + dz * dz <= d.radius() * d.radius();
             }
             case TARGETS -> d.targetUUIDs() != null && d.targetUUIDs().contains(entity.getUUID());
+        };
+    }
+
+    static boolean affectsPlayer(TimeSlowData slow, UUID playerUuid, ResourceLocation levelDimensionId,
+                                 long currentTick, Vec3 playerPos, Vec3 casterPos, ResourceLocation casterDimensionId) {
+        if (slow.isExpired(currentTick) || !slow.isInDimension(levelDimensionId)) {
+            return false;
+        }
+        if (playerUuid.equals(slow.casterUUID())) {
+            return false;
+        }
+        return switch (slow.mode()) {
+            case GLOBAL -> true;
+            case SPHERE_FOLLOW -> casterPos != null
+                    && slow.isInDimension(casterDimensionId)
+                    && playerPos.distanceToSqr(casterPos) <= slow.radius() * slow.radius();
+            case SPHERE_FIXED -> {
+                Vec3 center = slow.fixedCenter();
+                yield center != null && playerPos.distanceToSqr(center) <= slow.radius() * slow.radius();
+            }
+            case TARGETS -> slow.targetUUIDs() != null && slow.targetUUIDs().contains(playerUuid);
         };
     }
 

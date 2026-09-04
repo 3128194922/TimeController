@@ -6,6 +6,7 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -25,6 +26,7 @@ public final class TimeSlowDataDimensionTest {
         shouldKeepDimensionThroughSavedDataNbt();
         shouldDefaultLegacyNbtToOverworld();
         shouldNotShareGlobalRateAcrossDimensions();
+        shouldIgnoreSphereFollowCasterFromOtherDimension();
     }
 
     private static void shouldMatchOnlySameDimension() {
@@ -111,6 +113,17 @@ public final class TimeSlowDataDimensionTest {
         require(close(savedData.getGlobalRate(OVERWORLD, 10L), 0.75), "主世界全局时缓速率错误");
         require(close(savedData.getGlobalRate(new ResourceLocation("minecraft", "the_end"), 10L), 1.0),
                 "无记录维度应返回正常速率");
+    }
+
+    private static void shouldIgnoreSphereFollowCasterFromOtherDimension() {
+        TimeSlowData slow = new TimeSlowData(
+                UUID.randomUUID(), OVERWORLD,
+                TimeSlowMode.SPHERE_FOLLOW, 60, -1L, 10L, null, 8.0, null);
+
+        require(close(TimeSlowSavedData.rateAtPosition(
+                        slow, OVERWORLD, 10L, 0.0, 64.0, 0.0,
+                        new Vec3(0.0, 64.0, 0.0), NETHER), 1.0),
+                "施法者跨维度后不应继续命中原维度坐标");
     }
 
     private static boolean close(double actual, double expected) {
