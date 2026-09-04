@@ -1,12 +1,18 @@
 package com.example.timecontroller.network;
 
 import com.example.timecontroller.mixin.ClientboundMoveEntityPacketAccessor;
+import com.example.timecontroller.mixin.accessor.ClientboundEntityEventPacketAccessor;
+import com.example.timecontroller.mixin.accessor.ClientboundRemoveMobEffectPacketAccessor;
+import com.example.timecontroller.mixin.accessor.ClientboundRotateHeadPacketAccessor;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
 import net.minecraft.network.protocol.game.ClientboundAnimatePacket;
 import net.minecraft.network.protocol.game.ClientboundHurtAnimationPacket;
 import net.minecraft.network.protocol.game.ClientboundMoveEntityPacket;
 import net.minecraft.network.protocol.game.ClientboundRemoveEntitiesPacket;
+import net.minecraft.network.protocol.game.ClientboundRemoveMobEffectPacket;
+import net.minecraft.network.protocol.game.ClientboundEntityEventPacket;
+import net.minecraft.network.protocol.game.ClientboundRotateHeadPacket;
 import net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket;
 import net.minecraft.network.protocol.game.ClientboundSetEntityLinkPacket;
 import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
@@ -14,6 +20,7 @@ import net.minecraft.network.protocol.game.ClientboundSetEquipmentPacket;
 import net.minecraft.network.protocol.game.ClientboundSetPassengersPacket;
 import net.minecraft.network.protocol.game.ClientboundTeleportEntityPacket;
 import net.minecraft.network.protocol.game.ClientboundUpdateAttributesPacket;
+import net.minecraft.network.protocol.game.ClientboundUpdateMobEffectPacket;
 
 import java.util.Arrays;
 import java.util.stream.IntStream;
@@ -57,6 +64,18 @@ public final class EntityPacketFilter {
         }
         if (packet instanceof ClientboundSetEntityLinkPacket p) {
             return IntStream.of(p.getSourceId(), p.getDestId());
+        }
+        if (packet instanceof ClientboundRotateHeadPacket p) {
+            return IntStream.of(((ClientboundRotateHeadPacketAccessor) p).timecontroller$getEntityId());
+        }
+        if (packet instanceof ClientboundEntityEventPacket p) {
+            return IntStream.of(((ClientboundEntityEventPacketAccessor) p).timecontroller$getEntityId());
+        }
+        if (packet instanceof ClientboundUpdateMobEffectPacket p) {
+            return IntStream.of(p.getEntityId());
+        }
+        if (packet instanceof ClientboundRemoveMobEffectPacket p) {
+            return IntStream.of(((ClientboundRemoveMobEffectPacketAccessor) p).timecontroller$getEntityId());
         }
         return IntStream.empty();
     }

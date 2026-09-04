@@ -11,6 +11,7 @@ import com.example.timecontroller.network.GravityTableSyncS2CPacket;
 import com.example.timecontroller.network.ModMessages;
 import com.example.timecontroller.network.TimeSlowSyncS2CPacket;
 import com.example.timecontroller.network.TimeSlowUpdateS2CPacket;
+import com.example.timecontroller.mixin.accessor.SynchedEntityDataAccessor;
 import com.mojang.datafixers.util.Pair;
 import com.mojang.logging.LogUtils;
 import net.minecraft.resources.ResourceLocation;
@@ -21,6 +22,12 @@ import net.minecraft.network.protocol.game.ClientboundSetEquipmentPacket;
 import net.minecraft.network.protocol.game.ClientboundSetPassengersPacket;
 import net.minecraft.network.protocol.game.ClientboundTeleportEntityPacket;
 import net.minecraft.network.protocol.game.ClientboundUpdateAttributesPacket;
+import net.minecraft.network.protocol.game.ClientboundRemoveMobEffectPacket;
+import net.minecraft.network.protocol.game.ClientboundUpdateMobEffectPacket;
+import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.effect.MobEffect;
+import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.common.MinecraftForge;
@@ -194,6 +201,9 @@ public class TimeControllerMod {
             ResourceLocation visibilityDimension = dimensionId != null
                     ? dimensionId
                     : exitingCaster.serverLevel().dimension().location();
+            if (!exitingCaster.serverLevel().dimension().location().equals(visibilityDimension)) {
+                return;
+            }
             long currentTick = getUnifiedGameTime(server);
             for (ServerPlayer receiver : server.getPlayerList().getPlayers()) {
                 if (receiver != exitingCaster
@@ -208,7 +218,7 @@ public class TimeControllerMod {
     private static void sendCompletePlayerState(ServerPlayer receiver, ServerPlayer entity) {
         receiver.connection.send(new ClientboundTeleportEntityPacket(entity));
         receiver.connection.send(new ClientboundSetEntityDataPacket(
-                entity.getId(), entity.getEntityData().getNonDefaultValues()));
+                entity.getId(), getCompleteEntityData(entity)));
 
         List<Pair<EquipmentSlot, ItemStack>> equipment = new ArrayList<>();
         for (EquipmentSlot slot : EquipmentSlot.values()) {
@@ -218,9 +228,26 @@ public class TimeControllerMod {
         receiver.connection.send(new ClientboundUpdateAttributesPacket(
                 entity.getId(), entity.getAttributes().getSyncableAttributes()));
 
+        // 先清除接收者可能缓存的旧效果，再按服务端当前效果重放，覆盖“已移除效果”场景。
+        for (MobEffect effect : BuiltInRegistries.MOB_EFFECT) {
+            receiver.connection.send(new ClientboundRemoveMobEffectPacket(entity.getId(), effect));
+        }
+        for (MobEffectInstance effect : entity.getActiveEffects()) {
+            receiver.connection.send(new ClientboundUpdateMobEffectPacket(entity.getId(), effect));
+        }
+
         if (entity.getVehicle() != null) {
             receiver.connection.send(new ClientboundSetPassengersPacket(entity.getVehicle()));
         }
         receiver.connection.send(new ClientboundSetPassengersPacket(entity));
+    }
+
+    private static List<SynchedEntityData.DataValue<?>> getCompleteEntityData(ServerPlayer entity) {
+        SynchedEntityDataAccessor accessor = (SynchedEntityDataAccessor) (Object) entity.getEntityData();
+        List<SynchedEntityData.DataValue<?>> values = new ArrayList<>();
+        for (SynchedEntityData.DataItem<?> item : accessor.timecontroller$getItemsById().values()) {
+            values.add(item.value());
+        }
+        return values;
     }
 }

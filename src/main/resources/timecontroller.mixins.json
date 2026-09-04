@@ -11,6 +11,10 @@
     "ServerGamePacketListenerImplMixin",
     "ServerLevelMixin",
     "accessor.AbstractArrowAccessor",
+    "accessor.ClientboundEntityEventPacketAccessor",
+    "accessor.ClientboundRemoveMobEffectPacketAccessor",
+    "accessor.ClientboundRotateHeadPacketAccessor",
+    "accessor.SynchedEntityDataAccessor",
     "accessor.ThrowableProjectileAccessor"
   ],
   "client": [
