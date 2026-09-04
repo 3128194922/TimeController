@@ -1,0 +1,67 @@
+package com.example.timecontroller.mixin;
+
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
+import net.minecraft.network.protocol.game.ClientboundAnimatePacket;
+import net.minecraft.network.protocol.game.ClientboundHurtAnimationPacket;
+import net.minecraft.network.protocol.game.ClientboundMoveEntityPacket;
+import net.minecraft.network.protocol.game.ClientboundRemoveEntitiesPacket;
+import net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket;
+import net.minecraft.network.protocol.game.ClientboundSetEntityLinkPacket;
+import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
+import net.minecraft.network.protocol.game.ClientboundSetEquipmentPacket;
+import net.minecraft.network.protocol.game.ClientboundSetPassengersPacket;
+import net.minecraft.network.protocol.game.ClientboundTeleportEntityPacket;
+import net.minecraft.network.protocol.game.ClientboundUpdateAttributesPacket;
+
+import java.util.Arrays;
+import java.util.stream.IntStream;
+
+/**
+ * 时停玩家网络包分类辅助。
+ * 未知包不猜字段、不拦截，避免在映射或下游模组变化时误伤兼容性。
+ */
+public final class EntityPacketFilter {
+
+    private EntityPacketFilter() {
+    }
+
+    public static IntStream extractEntityIds(Packet<?> packet) {
+        if (packet instanceof ClientboundMoveEntityPacket p) {
+            return IntStream.of(((ClientboundMoveEntityPacketAccessor) p).getId());
+        }
+        if (packet instanceof ClientboundTeleportEntityPacket p) {
+            return IntStream.of(p.getId());
+        }
+        if (packet instanceof ClientboundSetEntityMotionPacket p) {
+            return IntStream.of(p.getId());
+        }
+        if (packet instanceof ClientboundAnimatePacket p) {
+            return IntStream.of(p.getId());
+        }
+        if (packet instanceof ClientboundSetEntityDataPacket p) {
+            return IntStream.of(p.id());
+        }
+        if (packet instanceof ClientboundHurtAnimationPacket p) {
+            return IntStream.of(p.id());
+        }
+        if (packet instanceof ClientboundSetEquipmentPacket p) {
+            return IntStream.of(p.getEntity());
+        }
+        if (packet instanceof ClientboundUpdateAttributesPacket p) {
+            return IntStream.of(p.getEntityId());
+        }
+        if (packet instanceof ClientboundSetPassengersPacket p) {
+            return IntStream.concat(IntStream.of(p.getVehicle()), Arrays.stream(p.getPassengers()));
+        }
+        if (packet instanceof ClientboundSetEntityLinkPacket p) {
+            return IntStream.of(p.getSourceId(), p.getDestId());
+        }
+        return IntStream.empty();
+    }
+
+    public static boolean isLifecyclePacket(Packet<?> packet) {
+        return packet instanceof ClientboundAddEntityPacket
+                || packet instanceof ClientboundRemoveEntitiesPacket;
+    }
+}
