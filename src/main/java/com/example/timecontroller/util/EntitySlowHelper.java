@@ -6,6 +6,7 @@ import com.example.timecontroller.mixin.accessor.AbstractArrowAccessor;
 import com.example.timecontroller.mixin.accessor.ThrowableProjectileAccessor;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.entity.projectile.LlamaSpit;
 import net.minecraft.world.entity.projectile.Projectile;
@@ -15,9 +16,9 @@ import net.minecraft.world.phys.Vec3;
 /**
  * 实体慢动作 tick 辅助 (客户端/服务端共用,保证两侧轨迹一致,消除闪回)
  * <p>
- * 按实体类型分两条路径,双端执行完全相同的变换:
+ * 中间速率与实体类型通过 {@link SlowTickSemantics} 固化为统一语义:
  * <ul>
- *   <li><b>抛射体 ({@link Projectile} 子类,含所有 mod 弹体)</b>:
+ *   <li><b>{@link SlowTickSemantics.Mode#PROJECTILE_COMPENSATED 抛射体}</b>:
  *       tick 前把 deltaMovement 缩放为 rate (位移与命中判定同步变慢),
  *       tick 后反缩放并补偿被 1/rate 放大的重力。<br>
  *       原版弹体物理普遍是 "速度 *= drag; y -= gravity" 的形式,
@@ -30,13 +31,16 @@ import net.minecraft.world.phys.Vec3;
  *       </pre>
  *       每 tick 重新设置速度的追踪类弹体 (如潜影贝子弹) 不受速度缩放影响,
  *       但双端行为一致,不会闪回;可用配置 frozenEntities 将其完全冻结。</li>
- *   <li><b>其他实体 (生物/掉落物/TNT 等)</b>: tick 后把本 tick 的位移按 rate 缩放。
+ *   <li><b>{@link SlowTickSemantics.Mode#MOVEMENT_ONLY 普通实体}</b>:
+ *       继续完整执行一次原版 tick,再把本 tick 的最终位移按 rate 缩放。
  *       对 AI 步行、重力坠落、外力推动等一切位移来源生效;
  *       动画/AI 决策/计时器仍以全速运行 (位移与动画节奏脱节是此方案的已知取舍)。</li>
+ *   <li><b>{@link SlowTickSemantics.Mode#PLAYER_PACKET_ISOLATED 玩家}</b>:
+ *       中间速率不在此处做物理降速,由玩家包隔离路径维持“他人看见静止、时缓玩家彼此可见”的边界。</li>
  * </ul>
- * 完全时停 (rate=0) 或冻结黑名单时跳过 tick:
+ * 只有 {@link SlowTickSemantics.Mode#FULL_FREEZE 完整冻结} 才会跳过实体 tick:
  * 新实体 (tickCount=0) 允许 tick 一次完成出生初始化 (参考 MegaTimeStop 的做法,
- * 避免出生插值未完成导致的抖动);已落地的箭直接冻结;
+ * 避免出生插值未完成导致的抖动);已落地的箭在任意受时缓影响时都会保持冻结;
  * 其余实体冻结但保留动量 (解冻后继续原轨迹),仅清除受击中生物的击退速度。
  */
 public final class EntitySlowHelper {
@@ -55,11 +59,18 @@ public final class EntitySlowHelper {
      * @param tick   真正执行原版 tick 的回调
      */
     public static void slowTick(Entity entity, double rate, Runnable tick) {
-        if (rate >= 1.0) {
+        boolean projectile = entity instanceof Projectile;
+        SlowTickSemantics.Mode mode = SlowTickSemantics.classify(entity instanceof Player, projectile, rate);
+        if (mode == SlowTickSemantics.Mode.NORMAL) {
             tick.run();
             return;
         }
-        if (rate <= 0.0 || SlowMotionConfig.isFrozen(entity)) {
+        if (mode == SlowTickSemantics.Mode.PLAYER_PACKET_ISOLATED) {
+            // 玩家的中间速率由 Task 2 的包隔离负责,实体 tick 侧保持原版执行
+            tick.run();
+            return;
+        }
+        if (mode == SlowTickSemantics.Mode.FULL_FREEZE || SlowMotionConfig.isFrozen(entity)) {
             // 完全时停 / 黑名单: 冻结 (双端同时冻结,位置一致)
             if (isLandedArrow(entity)) {
                 return;
@@ -79,17 +90,16 @@ public final class EntitySlowHelper {
             return;
         }
 
-        // 已落地的箭: 冻结在原地,不做任何速度/位移变换
+        // 已落地的箭: 只要进入任意受时缓影响路径,都保持冻结,不做任何速度/位移变换
         if (isLandedArrow(entity)) {
             return;
         }
 
-        boolean projectile = entity instanceof Projectile;
         Vec3 posBefore = entity.position();
         double gravity = projectile ? resolveGravity(entity) : 0.0;
         boolean compensateGravity = gravity > 0.0 && !entity.isInWater() && !entity.isNoGravity();
 
-        if (projectile) {
+        if (mode == SlowTickSemantics.Mode.PROJECTILE_COMPENSATED) {
             entity.setDeltaMovement(entity.getDeltaMovement().scale(rate));
         }
 
@@ -103,7 +113,7 @@ public final class EntitySlowHelper {
             return;
         }
 
-        if (projectile) {
+        if (mode == SlowTickSemantics.Mode.PROJECTILE_COMPENSATED) {
             // 反缩放速度; drag 乘性自动恢复,只有加性重力被放大 1/rate,需补回
             Vec3 corrected = entity.getDeltaMovement().scale(1.0 / rate);
             if (compensateGravity) {
@@ -114,8 +124,8 @@ public final class EntitySlowHelper {
             if (compensateGravity) {
                 entity.setPos(entity.getX(), entity.getY() + gravity * (1.0 - rate), entity.getZ());
             }
-        } else {
-            // 通用位移缩放: 本 tick 位移 (来自 AI/物理/外力) 按 rate 减速
+        } else if (mode == SlowTickSemantics.Mode.MOVEMENT_ONLY) {
+            // 普通实体语义: 完整执行原版 tick,仅对本 tick 最终位移做缩放
             Vec3 displacement = entity.position().subtract(posBefore);
             if (displacement.lengthSqr() > MIN_DISPLACEMENT_SQR) {
                 Vec3 scaled = posBefore.add(displacement.scale(rate));

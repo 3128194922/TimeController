@@ -8,6 +8,7 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.phys.Vec3;
@@ -23,6 +24,7 @@ import java.util.*;
 public class TimeSlowSavedData extends SavedData {
 
     private static final String DATA_NAME = TimeControllerMod.MODID + "_timeslow";
+    private static final ResourceLocation DEFAULT_DIMENSION = new ResourceLocation("minecraft", "overworld");
 
     /** casterUUID → 时缓配置 (一个施法者最多一条) */
     private final Map<UUID, TimeSlowData> activeSlows = new HashMap<>();
@@ -42,6 +44,21 @@ public class TimeSlowSavedData extends SavedData {
 
     public boolean isCaster(UUID uuid) {
         return activeSlows.containsKey(uuid);
+    }
+
+    /**
+     * 判断施法者在指定维度、指定统一服务端 tick 上是否仍有有效时缓。
+     * 与 {@link #isCaster(UUID)} 分开，避免改变伤害系统的 UUID 语义。
+     */
+    public boolean isActiveCaster(UUID uuid, ResourceLocation dimensionId, long currentTick) {
+        return activeSlows.values().stream()
+                .anyMatch(data -> data.casterUUID().equals(uuid)
+                        && data.isInDimension(dimensionId)
+                        && !data.isExpired(currentTick));
+    }
+
+    public Optional<TimeSlowData> getSlow(UUID casterUUID) {
+        return Optional.ofNullable(activeSlows.get(casterUUID));
     }
 
     public void addSlow(TimeSlowData data) {
@@ -86,6 +103,7 @@ public class TimeSlowSavedData extends SavedData {
      */
     public Optional<TimeSlowData> getEffectiveSlow(Entity entity, ServerLevel level, long currentTick) {
         return activeSlows.values().stream()
+                .filter(d -> d.isInDimension(level.dimension().location()))
                 .filter(d -> d.affectsEntity(entity, level, currentTick))
                 .max(Comparator.comparingInt(TimeSlowData::percentage));
     }
@@ -97,36 +115,53 @@ public class TimeSlowSavedData extends SavedData {
      */
     public double getRateAt(ServerLevel level, BlockPos pos, long currentTick) {
         if (activeSlows.isEmpty()) return 1.0;
+        ResourceLocation dimensionId = level.dimension().location();
         double rate = 1.0;
         for (TimeSlowData d : activeSlows.values()) {
             if (d.isExpired(currentTick)) continue;
-            double r = switch (d.mode()) {
-                case GLOBAL -> d.effectiveTickRate();
-                case SPHERE_FIXED -> {
-                    Vec3 c = d.fixedCenter();
-                    yield c != null && pos.distToCenterSqr(c.x, c.y, c.z) <= d.radius() * d.radius()
-                            ? d.effectiveTickRate() : 1.0;
-                }
-                case SPHERE_FOLLOW -> {
-                    ServerPlayer caster = level.getServer().getPlayerList().getPlayer(d.casterUUID());
-                    yield caster != null && pos.distToCenterSqr(caster.getX(), caster.getY(), caster.getZ())
-                            <= d.radius() * d.radius() ? d.effectiveTickRate() : 1.0;
-                }
-                case TARGETS -> 1.0; // 目标列表模式仅作用于实体
-            };
+            if (!d.isInDimension(dimensionId)) continue;
+            ServerPlayer caster = d.mode() == TimeSlowMode.SPHERE_FOLLOW
+                    ? level.getServer().getPlayerList().getPlayer(d.casterUUID())
+                    : null;
+            Vec3 casterPos = caster != null ? caster.position() : null;
+            ResourceLocation casterDimensionId = caster != null ? caster.serverLevel().dimension().location() : null;
+            double r = rateAtPosition(d, dimensionId, currentTick,
+                    pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, casterPos, casterDimensionId);
             rate = Math.min(rate, r);
         }
         return rate;
+    }
+
+    static double rateAtPosition(TimeSlowData slow, ResourceLocation levelDimensionId, long currentTick,
+                                 double x, double y, double z, Vec3 casterPos, ResourceLocation casterDimensionId) {
+        if (slow.isExpired(currentTick) || !slow.isInDimension(levelDimensionId)) {
+            return 1.0;
+        }
+        return switch (slow.mode()) {
+            case GLOBAL -> slow.effectiveTickRate();
+            case SPHERE_FIXED -> {
+                Vec3 center = slow.fixedCenter();
+                yield center != null && new Vec3(x, y, z).distanceToSqr(center) <= slow.radius() * slow.radius()
+                        ? slow.effectiveTickRate() : 1.0;
+            }
+            case SPHERE_FOLLOW -> casterPos != null
+                    && slow.isInDimension(casterDimensionId)
+                    && new Vec3(x, y, z).distanceToSqr(casterPos) <= slow.radius() * slow.radius()
+                    ? slow.effectiveTickRate() : 1.0;
+            case TARGETS -> 1.0;
+        };
     }
 
     /**
      * GLOBAL 模式时缓的最小速率 (无全局时缓返回 1.0)。
      * 用于世界级系统 (天气) — 这类资源是维度共享的,只有全局时缓能影响。
      */
-    public double getGlobalRate(long currentTick) {
+    public double getGlobalRate(ResourceLocation dimensionId, long currentTick) {
         double rate = 1.0;
         for (TimeSlowData d : activeSlows.values()) {
-            if (d.mode() == TimeSlowMode.GLOBAL && !d.isExpired(currentTick)) {
+            if (d.mode() == TimeSlowMode.GLOBAL
+                    && d.isInDimension(dimensionId)
+                    && !d.isExpired(currentTick)) {
                 rate = Math.min(rate, d.effectiveTickRate());
             }
         }
@@ -161,6 +196,7 @@ public class TimeSlowSavedData extends SavedData {
         for (TimeSlowData data : activeSlows.values()) {
             CompoundTag entry = new CompoundTag();
             entry.putUUID("caster", data.casterUUID());
+            entry.putString("dimension", data.dimensionId().toString());
             entry.putString("mode", data.mode().name());
             entry.putInt("percentage", data.percentage());
             entry.putLong("duration", data.durationTicks());
@@ -206,6 +242,9 @@ public class TimeSlowSavedData extends SavedData {
         for (int i = 0; i < list.size(); i++) {
             CompoundTag entry = list.getCompound(i);
             UUID caster = entry.getUUID("caster");
+            ResourceLocation dimensionId = entry.contains("dimension", Tag.TAG_STRING)
+                    ? new ResourceLocation(entry.getString("dimension"))
+                    : DEFAULT_DIMENSION;
             TimeSlowMode mode = TimeSlowMode.valueOf(entry.getString("mode"));
             int percentage = entry.getInt("percentage");
             long duration = entry.getLong("duration");
@@ -223,7 +262,7 @@ public class TimeSlowSavedData extends SavedData {
                     targets.add(UUID.fromString(uuidList.getString(j)));
                 }
             }
-            data.activeSlows.put(caster, new TimeSlowData(caster, mode, percentage, duration, startTick,
+            data.activeSlows.put(caster, new TimeSlowData(caster, dimensionId, mode, percentage, duration, startTick,
                     fixedCenter, radius, targets));
         }
 

@@ -1,11 +1,9 @@
 package com.example.timecontroller.mixin;
 
 import com.example.timecontroller.data.TimeSlowSavedData;
+import com.example.timecontroller.TimeControllerMod;
+import com.example.timecontroller.network.EntityPacketFilter;
 import net.minecraft.network.protocol.Packet;
-import net.minecraft.network.protocol.game.ClientboundAnimatePacket;
-import net.minecraft.network.protocol.game.ClientboundMoveEntityPacket;
-import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
-import net.minecraft.network.protocol.game.ClientboundTeleportEntityPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
@@ -16,12 +14,14 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+import java.util.stream.IntStream;
+
 /**
  * 玩家间视角隔离 Mixin (核心创新)
  * <p>
- * 拦截服务端→客户端的实体广播包:
- * - 时缓玩家(caster)的移动包 → 不转发给非时缓玩家 (对方看到其"冻结")
- * - 时缓玩家的移动包 → 正常转发给其他时缓玩家 (互相可见)
+ * 拦截服务端→客户端的时停施法者状态包:
+ * - 非施法者不会收到施法者的状态更新 (对方看到其"冻结")
+ * - 生命周期包(生成/移除)始终放行,避免实体消失或残留
  * <p>
  * 这实现了"时间维度隔离": 时缓玩家之间可以互相看到动作,
  * 非时缓玩家看到的时缓玩家是静止的。
@@ -39,37 +39,22 @@ public abstract class ServerGamePacketListenerImplMixin {
         if (server == null) return;
         TimeSlowSavedData data = TimeSlowSavedData.get(server);
         if (data.getAllCasterUUIDs().isEmpty()) return;
+        long currentTick = TimeControllerMod.getUnifiedGameTime(server);
+        if (data.isActiveCaster(player.getUUID(), player.serverLevel().dimension().location(), currentTick)) return;
+        if (EntityPacketFilter.isLifecyclePacket(packet)) return;
 
-        // 提取包关联的实体 id
-        int entityId = extractEntityId(packet);
-        if (entityId == -1) return;
-
-        // 查找实体
-        Entity entity = player.level().getEntity(entityId);
-        if (entity == null) return;
-
-        // 只过滤玩家实体的移动包 (非玩家实体的冻结由 tick 跳过实现)
-        if (!(entity instanceof ServerPlayer targetPlayer)) return;
-
-        boolean targetIsCaster = data.isCaster(targetPlayer.getUUID());
-        boolean receiverIsCaster = data.isCaster(player.getUUID());
-
-        // 核心: 时缓玩家 → 非时缓玩家 = 搁置
-        if (targetIsCaster && !receiverIsCaster) {
+        if (containsTimeStoppedPlayer(packet, data, currentTick)) {
             ci.cancel();
         }
     }
 
-    /**
-     * 从各种实体相关包中提取实体 id
-     * (ClientboundSetEntityDataPacket 暂不支持: 该类为 final,无法通过 accessor mixin 注入)
-     */
-    private int extractEntityId(Packet<?> packet) {
-        if (packet instanceof ClientboundMoveEntityPacket p)
-            return ((ClientboundMoveEntityPacketAccessor) p).getId();
-        if (packet instanceof ClientboundTeleportEntityPacket p) return p.getId();
-        if (packet instanceof ClientboundSetEntityMotionPacket p) return p.getId();
-        if (packet instanceof ClientboundAnimatePacket p) return p.getId();
-        return -1;
+    private boolean containsTimeStoppedPlayer(Packet<?> packet, TimeSlowSavedData data, long currentTick) {
+        IntStream entityIds = EntityPacketFilter.extractEntityIds(packet);
+        return entityIds
+                .mapToObj(id -> player.level().getEntity(id))
+                .filter(ServerPlayer.class::isInstance)
+                .map(ServerPlayer.class::cast)
+                .anyMatch(targetPlayer -> data.isActiveCaster(
+                        targetPlayer.getUUID(), targetPlayer.serverLevel().dimension().location(), currentTick));
     }
 }

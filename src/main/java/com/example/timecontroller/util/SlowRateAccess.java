@@ -1,5 +1,6 @@
 package com.example.timecontroller.util;
 
+import com.example.timecontroller.TimeControllerMod;
 import com.example.timecontroller.client.ClientSlowRate;
 import com.example.timecontroller.data.TimeSlowSavedData;
 import net.minecraft.core.BlockPos;
@@ -26,7 +27,7 @@ public final class SlowRateAccess {
         }
         if (level instanceof ServerLevel serverLevel) {
             return TimeSlowSavedData.get(serverLevel.getServer())
-                    .getRateAt(serverLevel, pos, serverLevel.getGameTime());
+                    .getRateAt(serverLevel, pos, TimeControllerMod.getUnifiedGameTime(serverLevel.getServer()));
         }
         return 1.0;
     }

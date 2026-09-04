@@ -131,6 +131,15 @@ tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
 }
 
+tasks.register('runTimeControllerTests', JavaExec) {
+    group = 'verification'
+    description = '运行 Task 1-5 的 TimeController 纯 Java 回归测试套件'
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.example.timecontroller.TimeControllerTestSuite'
+    ignoreExitValue = false
+}
+
 mixin {
     add sourceSets.main, 'timecontroller.refmap.json'
     config 'timecontroller.mixins.json'
