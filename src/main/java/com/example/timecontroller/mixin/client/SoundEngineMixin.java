@@ -2,7 +2,9 @@ package com.example.timecontroller.mixin.client;
 
 import com.example.timecontroller.client.ClientTimeSlowManager;
 import com.example.timecontroller.client.SlowedSoundInstance;
+import com.example.timecontroller.client.SlowedTickableSoundInstance;
 import net.minecraft.client.resources.sounds.SoundInstance;
+import net.minecraft.client.resources.sounds.TickableSoundInstance;
 import net.minecraft.client.sounds.SoundEngine;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -30,7 +32,10 @@ public abstract class SoundEngineMixin {
             return;
         }
         float pitchScale = (float) Math.max(rate, 0.05);
+        SoundInstance wrapped = sound instanceof TickableSoundInstance tickable
+                ? new SlowedTickableSoundInstance(tickable, pitchScale)
+                : new SlowedSoundInstance(sound, pitchScale);
         ci.cancel();
-        ((SoundEngine) (Object) this).play(new SlowedSoundInstance(sound, pitchScale));
+        ((SoundEngine) (Object) this).play(wrapped);
     }
 }

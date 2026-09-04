@@ -2,8 +2,6 @@ package com.example.timecontroller.client;
 
 import net.minecraft.client.resources.sounds.Sound;
 import net.minecraft.client.resources.sounds.SoundInstance;
-import net.minecraft.client.resources.sounds.TickableSoundInstance;
-import net.minecraft.client.sounds.SoundEngine;
 import net.minecraft.client.sounds.SoundManager;
 import net.minecraft.client.sounds.WeighedSoundEvents;
 import net.minecraft.resources.ResourceLocation;
@@ -13,9 +11,8 @@ import net.minecraft.sounds.SoundSource;
  * 降调音效包装: 除 pitch 缩放外全部委托原实例
  * <p>
  * 时缓通过降低 pitch 表现"慢放"效果 (rate=0.05 下限避免完全不可闻)。
- * 若原实例可 tick (实体循环音效),同样委托 tick。
  */
-public class SlowedSoundInstance implements SoundInstance, TickableSoundInstance {
+public class SlowedSoundInstance implements SoundInstance {
 
     private final SoundInstance delegate;
     private final float pitchScale;
@@ -23,6 +20,10 @@ public class SlowedSoundInstance implements SoundInstance, TickableSoundInstance
     public SlowedSoundInstance(SoundInstance delegate, float pitchScale) {
         this.delegate = delegate;
         this.pitchScale = pitchScale;
+    }
+
+    protected final SoundInstance delegate() {
+        return delegate;
     }
 
     @Override
@@ -98,17 +99,5 @@ public class SlowedSoundInstance implements SoundInstance, TickableSoundInstance
     @Override
     public boolean canPlaySound() {
         return delegate.canPlaySound();
-    }
-
-    @Override
-    public void tick() {
-        if (delegate instanceof TickableSoundInstance tickable) {
-            tickable.tick();
-        }
-    }
-
-    @Override
-    public boolean isStopped() {
-        return delegate instanceof TickableSoundInstance tickable && tickable.isStopped();
     }
 }
