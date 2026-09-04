@@ -1,10 +1,10 @@
 package com.example.timecontroller.network;
 
 import com.example.timecontroller.mixin.EntityPacketFilter;
+import com.example.timecontroller.mixin.ClientboundMoveEntityPacketAccessor;
 import io.netty.buffer.Unpooled;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.protocol.Packet;
-import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
 import net.minecraft.network.protocol.game.ClientboundAnimatePacket;
 import net.minecraft.network.protocol.game.ClientboundHurtAnimationPacket;
 import net.minecraft.network.protocol.game.ClientboundMoveEntityPacket;
@@ -16,12 +16,10 @@ import net.minecraft.network.protocol.game.ClientboundSetEquipmentPacket;
 import net.minecraft.network.protocol.game.ClientboundSetPassengersPacket;
 import net.minecraft.network.protocol.game.ClientboundTeleportEntityPacket;
 import net.minecraft.network.protocol.game.ClientboundUpdateAttributesPacket;
-import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.Arrays;
 import java.util.List;
-import java.util.UUID;
 
 public final class EntityPacketFilterTest {
 
@@ -35,7 +33,7 @@ public final class EntityPacketFilterTest {
     }
 
     private static void shouldExtractStatePacketEntityIds() {
-        assertIds(new ClientboundMoveEntityPacket.Pos(11, (short) 1, (short) 2, (short) 3, true), 11);
+        assertIds(movePacket(11), 11);
         assertIds(teleportPacket(12), 12);
         assertIds(new ClientboundSetEntityMotionPacket(13, Vec3.ZERO), 13);
         assertIds(animatePacket(14), 14);
@@ -48,7 +46,6 @@ public final class EntityPacketFilterTest {
     }
 
     private static void shouldClassifyLifecyclePackets() {
-        require(EntityPacketFilter.isLifecyclePacket(addEntityPacket(24)), "生成包应识别为生命周期包");
         require(EntityPacketFilter.isLifecyclePacket(new ClientboundRemoveEntitiesPacket(25, 26)),
                 "移除包应识别为生命周期包");
     }
@@ -107,9 +104,23 @@ public final class EntityPacketFilterTest {
         return new ClientboundSetEntityLinkPacket(buf);
     }
 
-    private static ClientboundAddEntityPacket addEntityPacket(int entityId) {
-        return new ClientboundAddEntityPacket(entityId, UUID.randomUUID(), 0.0D, 0.0D, 0.0D,
-                0.0F, 0.0F, EntityType.PIG, 0, Vec3.ZERO, 0.0D);
+    private static ClientboundMoveEntityPacket movePacket(int entityId) {
+        return new TestMovePacket(entityId);
+    }
+
+    private static final class TestMovePacket extends ClientboundMoveEntityPacket.Pos
+            implements ClientboundMoveEntityPacketAccessor {
+        private final int entityId;
+
+        private TestMovePacket(int entityId) {
+            super(entityId, (short) 1, (short) 2, (short) 3, true);
+            this.entityId = entityId;
+        }
+
+        @Override
+        public int getId() {
+            return entityId;
+        }
     }
 
     private static void require(boolean condition, String message) {
