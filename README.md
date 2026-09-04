@@ -216,6 +216,11 @@ src/main/java/com/example/timecontroller/
 │   ├── ServerLevelMixin.java           # 实体/世界节奏减速
 │   ├── ServerGamePacketListenerImplMixin.java  # 玩家间视角隔离
 │   ├── ClientboundMoveEntityPacketAccessor.java  # 包字段访问器
+│   ├── accessor/                        # 网络包与实体数据访问器
+│   │   ├── ClientboundEntityEventPacketAccessor.java
+│   │   ├── ClientboundRemoveMobEffectPacketAccessor.java
+│   │   ├── ClientboundRotateHeadPacketAccessor.java
+│   │   └── SynchedEntityDataAccessor.java
 │   └── LivingEntityMixin.java          # 时缓玩家攻击取消无敌帧
 ├── util/
 │   ├── EntitySlowHelper.java           # 普通实体/抛射体时缓语义
