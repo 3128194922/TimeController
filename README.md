@@ -23,7 +23,7 @@ https://github.com/Mega32K/MegaTimeStop?tab=License-1-ov-file
 
 ## 安装
 
-将构建生成的 jar 文件放入 `mods` 文件夹,需要 Forge 1.20.1 (47.x)。
+将构建生成的 jar 文件放入 `mods` 文件夹,需要 Forge 1.20.1 (47.x)。客户端与服务端必须使用同一版本的 TimeController；本次网络协议版本为 `2`,旧版客户端/服务端不会兼容连接。
 
 ```bash
 ./gradlew build
@@ -46,11 +46,12 @@ https://github.com/Mega32K/MegaTimeStop?tab=License-1-ov-file
 - `TimeSlowDataDimensionTest`
 - `EntityPacketFilterTest`
 - `SoundWrapperTest`
+- `ClientTimeSlowManagerLogicTest`
 - `EntitySlowSemanticsTest`
 
 边界说明:
 
-- 自动测试覆盖延迟伤害聚合、维度绑定/持久化、实体广播包过滤、音效包装器语义、实体减速语义分类
+- 自动测试覆盖延迟伤害聚合、维度绑定/持久化与包过滤判定数据、音效包装器语义、客户端本地时缓判定、实体减速语义分类
 - 自动测试不覆盖真实客户端视角、专用服联网时序、跨维度多人联机观感、多人同时施法冲突表现
 - 以上未覆盖部分必须通过下面的人工验收矩阵确认
 
@@ -73,10 +74,10 @@ https://github.com/Mega32K/MegaTimeStop?tab=License-1-ov-file
 | 专用服双端 | `./gradlew runServer`；B 连接后由 A 执行 `/timecontroller global A 100 200` |
 | 跨维度 | `/execute in minecraft:the_nether run tp A ~ ~ ~`，再观察主世界与下界实体/天气 |
 | 多人同时施法 | A、B 分别执行 `/timecontroller sphere_follow A 50 -1 32` 和 `/timecontroller sphere_follow B 80 -1 32` |
-| 延迟伤害与反伤 | A 执行 `/timecontroller global A 100 200` 后攻击 B；B 在 A 时停期间攻击 A |
+| 延迟伤害与反伤 | A 执行 `/timecontroller global A 100 200` 后攻击 B；B 在 A 时停期间攻击 A。预期：A 攻击 B 的伤害在 A 状态移除后统一结算；B 攻击 A 时 A 不掉血，等量伤害完全反伤给 B |
 | 音效/动画 | 执行 `/timecontroller sphere_follow A 50 -1 32`，触发普通音效、循环音效和机械动画 |
 
-`runTimeControllerTests` 只验证可脱离真实客户端/服务器的数据规则；上表中的视角隔离、网络时序和多人观感必须在单人集成服或专用服中完成。移动包测试使用测试夹具实现项目已有的 accessor，不启动游戏实例或 Forge 网络引导。
+`runTimeControllerTests` 只验证可脱离真实客户端/服务器的数据规则；它不宣称覆盖真实客户端视角、网络时序、完整实体状态恢复或多人观感。上表中的视角隔离、网络时序和多人观感必须在单人集成服或专用服中完成。移动包测试使用测试夹具实现项目已有的 accessor，不启动游戏实例或 Forge 网络引导。
 
 ## 指令
 
@@ -180,8 +181,8 @@ Mixin `ServerGamePacketListenerImplMixin` 拦截 `send()`,过滤时缓玩家的�
 | 时缓玩家 | 时缓玩家 | 正常发送(互相可见) |
 | 非时缓玩家 | 任何人 | 正常发送 |
 
-- **时缓结束时**:丢弃历史搁置包,向非时缓玩家发送 `ClientboundTeleportEntityPacket`(最终位置),产生"瞬移"效果
-- **新玩家进入时缓**:直接同步其他时缓玩家的当前位置,不补发历史包
+- **时缓结束时**:丢弃历史搁置包,向同维度、非时缓玩家发送最终位置、完整实体数据、全套装备、可同步属性及车辆/乘客关系,产生"瞬移"效果
+- **新玩家进入时缓**:直接同步同维度其他时缓玩家的完整当前状态,不补发历史包
 - **边界**:这里只隔离玩家广播包,不接管普通实体/抛射体的物理减速,两者由各自路径独立处理
 
 ### 伤害结算
@@ -206,6 +207,7 @@ src/main/java/com/example/timecontroller/
 │   └── TimeSlowSavedData.java          # 持久化 + tick累加器
 ├── network/
 │   ├── ModMessages.java                # SimpleChannel 注册
+│   ├── EntityPacketFilter.java         # 玩家实体状态包分类
 │   ├── TimeSlowSyncS2CPacket.java      # 完整同步 (玩家加入时)
 │   └── TimeSlowUpdateS2CPacket.java    # 单条更新 (增/删时广播)
 ├── command/

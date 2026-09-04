@@ -288,8 +288,9 @@ public class TimeControllerCommand {
             return 0;
         }
 
+        TimeSlowData removedSlow = data.getSlow(casterUUID).orElseThrow();
         data.removeSlow(casterUUID);
-        TimeControllerMod.onTimeSlowRemoved(server, casterUUID);
+        TimeControllerMod.onTimeSlowRemoved(server, casterUUID, removedSlow.dimensionId());
 
         final String casterName = caster.getName().getString();
         src.sendSuccess(() -> Component.literal("时缓已移除: " + casterName), true);

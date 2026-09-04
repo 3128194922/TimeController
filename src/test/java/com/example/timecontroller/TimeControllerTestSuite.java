@@ -1,6 +1,7 @@
 package com.example.timecontroller;
 
 import com.example.timecontroller.client.SoundWrapperTest;
+import com.example.timecontroller.client.ClientTimeSlowManagerLogicTest;
 import com.example.timecontroller.data.DelayedDamageQueueTest;
 import com.example.timecontroller.data.TimeSlowDataDimensionTest;
 import com.example.timecontroller.network.EntityPacketFilterTest;
@@ -17,6 +18,7 @@ public final class TimeControllerTestSuite {
         run("TimeSlowDataDimensionTest", () -> TimeSlowDataDimensionTest.main(new String[0]));
         run("EntityPacketFilterTest", () -> EntityPacketFilterTest.main(new String[0]));
         run("SoundWrapperTest", () -> SoundWrapperTest.main(new String[0]));
+        run("ClientTimeSlowManagerLogicTest", () -> ClientTimeSlowManagerLogicTest.main(new String[0]));
         run("EntitySlowSemanticsTest", () -> EntitySlowSemanticsTest.main(new String[0]));
     }
 

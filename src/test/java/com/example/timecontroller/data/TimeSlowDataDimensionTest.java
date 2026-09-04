@@ -27,6 +27,7 @@ public final class TimeSlowDataDimensionTest {
         shouldDefaultLegacyNbtToOverworld();
         shouldNotShareGlobalRateAcrossDimensions();
         shouldIgnoreSphereFollowCasterFromOtherDimension();
+        shouldRequireActiveCasterDimensionAndExpiry();
     }
 
     private static void shouldMatchOnlySameDimension() {
@@ -124,6 +125,19 @@ public final class TimeSlowDataDimensionTest {
                         slow, OVERWORLD, 10L, 0.0, 64.0, 0.0,
                         new Vec3(0.0, 64.0, 0.0), NETHER), 1.0),
                 "施法者跨维度后不应继续命中原维度坐标");
+    }
+
+    private static void shouldRequireActiveCasterDimensionAndExpiry() {
+        UUID caster = UUID.randomUUID();
+        TimeSlowSavedData savedData = new TimeSlowSavedData();
+        savedData.addSlow(new TimeSlowData(
+                caster, NETHER, TimeSlowMode.GLOBAL, 100, 5L, 10L, null, 32.0, null));
+
+        require(savedData.isCaster(caster), "共享 UUID 查询仍应表示条目存在");
+        require(savedData.isActiveCaster(caster, NETHER, 14L), "未过期且同维度施法者应有效");
+        require(!savedData.isActiveCaster(caster, OVERWORLD, 14L), "跨维度施法者不应有效");
+        require(!savedData.isActiveCaster(caster, NETHER, 15L), "过期施法者不应有效");
+        require(savedData.isCaster(caster), "维度/过期查询不应改变共享 UUID 语义");
     }
 
     private static boolean close(double actual, double expected) {

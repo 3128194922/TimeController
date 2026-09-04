@@ -1,5 +1,6 @@
-package com.example.timecontroller.mixin;
+package com.example.timecontroller.network;
 
+import com.example.timecontroller.mixin.ClientboundMoveEntityPacketAccessor;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
 import net.minecraft.network.protocol.game.ClientboundAnimatePacket;

@@ -46,6 +46,21 @@ public class TimeSlowSavedData extends SavedData {
         return activeSlows.containsKey(uuid);
     }
 
+    /**
+     * 判断施法者在指定维度、指定统一服务端 tick 上是否仍有有效时缓。
+     * 与 {@link #isCaster(UUID)} 分开，避免改变伤害系统的 UUID 语义。
+     */
+    public boolean isActiveCaster(UUID uuid, ResourceLocation dimensionId, long currentTick) {
+        return activeSlows.values().stream()
+                .anyMatch(data -> data.casterUUID().equals(uuid)
+                        && data.isInDimension(dimensionId)
+                        && !data.isExpired(currentTick));
+    }
+
+    public Optional<TimeSlowData> getSlow(UUID casterUUID) {
+        return Optional.ofNullable(activeSlows.get(casterUUID));
+    }
+
     public void addSlow(TimeSlowData data) {
         activeSlows.put(data.casterUUID(), data);
         setDirty();

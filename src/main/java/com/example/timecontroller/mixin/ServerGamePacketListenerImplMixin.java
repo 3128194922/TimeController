@@ -1,6 +1,8 @@
 package com.example.timecontroller.mixin;
 
 import com.example.timecontroller.data.TimeSlowSavedData;
+import com.example.timecontroller.TimeControllerMod;
+import com.example.timecontroller.network.EntityPacketFilter;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -37,20 +39,22 @@ public abstract class ServerGamePacketListenerImplMixin {
         if (server == null) return;
         TimeSlowSavedData data = TimeSlowSavedData.get(server);
         if (data.getAllCasterUUIDs().isEmpty()) return;
-        if (data.isCaster(player.getUUID())) return;
+        long currentTick = TimeControllerMod.getUnifiedGameTime(server);
+        if (data.isActiveCaster(player.getUUID(), player.serverLevel().dimension().location(), currentTick)) return;
         if (EntityPacketFilter.isLifecyclePacket(packet)) return;
 
-        if (containsTimeStoppedPlayer(packet, data)) {
+        if (containsTimeStoppedPlayer(packet, data, currentTick)) {
             ci.cancel();
         }
     }
 
-    private boolean containsTimeStoppedPlayer(Packet<?> packet, TimeSlowSavedData data) {
+    private boolean containsTimeStoppedPlayer(Packet<?> packet, TimeSlowSavedData data, long currentTick) {
         IntStream entityIds = EntityPacketFilter.extractEntityIds(packet);
         return entityIds
                 .mapToObj(id -> player.level().getEntity(id))
                 .filter(ServerPlayer.class::isInstance)
                 .map(ServerPlayer.class::cast)
-                .anyMatch(targetPlayer -> data.isCaster(targetPlayer.getUUID()));
+                .anyMatch(targetPlayer -> data.isActiveCaster(
+                        targetPlayer.getUUID(), targetPlayer.serverLevel().dimension().location(), currentTick));
     }
 }

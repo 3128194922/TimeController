@@ -11,9 +11,18 @@ import com.example.timecontroller.network.GravityTableSyncS2CPacket;
 import com.example.timecontroller.network.ModMessages;
 import com.example.timecontroller.network.TimeSlowSyncS2CPacket;
 import com.example.timecontroller.network.TimeSlowUpdateS2CPacket;
+import com.mojang.datafixers.util.Pair;
 import com.mojang.logging.LogUtils;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket;
+import net.minecraft.network.protocol.game.ClientboundSetEquipmentPacket;
+import net.minecraft.network.protocol.game.ClientboundSetPassengersPacket;
+import net.minecraft.network.protocol.game.ClientboundTeleportEntityPacket;
+import net.minecraft.network.protocol.game.ClientboundUpdateAttributesPacket;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.AddReloadListenerEvent;
 import net.minecraftforge.event.RegisterCommandsEvent;
@@ -93,9 +102,13 @@ public class TimeControllerMod {
         TimeSlowSavedData data = TimeSlowSavedData.get(server);
 
         // 清理过期配置
-        var expired = data.cleanupExpired(getUnifiedGameTime(server));
-        for (UUID casterUUID : expired) {
-            onTimeSlowRemoved(server, casterUUID);
+        long currentTick = getUnifiedGameTime(server);
+        List<TimeSlowData> expiredSlows = data.getAllSlows().stream()
+                .filter(slow -> slow.isExpired(currentTick))
+                .toList();
+        data.cleanupExpired(currentTick);
+        for (TimeSlowData expiredSlow : expiredSlows) {
+            onTimeSlowRemoved(server, expiredSlow.casterUUID(), expiredSlow.dimensionId());
         }
     }
 
@@ -122,8 +135,11 @@ public class TimeControllerMod {
 
         TimeSlowSavedData data = TimeSlowSavedData.get(server);
         if (data.isCaster(player.getUUID())) {
+            ResourceLocation dimensionId = data.getSlow(player.getUUID())
+                    .map(TimeSlowData::dimensionId)
+                    .orElse(player.serverLevel().dimension().location());
             data.removeSlow(player.getUUID());
-            onTimeSlowRemoved(server, player.getUUID());
+            onTimeSlowRemoved(server, player.getUUID(), dimensionId);
         }
     }
 
@@ -140,12 +156,16 @@ public class TimeControllerMod {
         ServerPlayer newCaster = server.getPlayerList().getPlayer(slowData.casterUUID());
         if (newCaster != null) {
             TimeSlowSavedData data = TimeSlowSavedData.get(server);
-            for (UUID otherUUID : data.getAllCasterUUIDs()) {
-                if (otherUUID.equals(slowData.casterUUID())) continue;
-                ServerPlayer other = server.getPlayerList().getPlayer(otherUUID);
-                if (other != null) {
-                    newCaster.connection.send(
-                            new net.minecraft.network.protocol.game.ClientboundTeleportEntityPacket(other));
+            long currentTick = getUnifiedGameTime(server);
+            for (TimeSlowData otherSlow : data.getAllSlows()) {
+                if (otherSlow.casterUUID().equals(slowData.casterUUID())
+                        || otherSlow.isExpired(currentTick)
+                        || !otherSlow.dimensionId().equals(newCaster.serverLevel().dimension().location())) {
+                    continue;
+                }
+                ServerPlayer other = server.getPlayerList().getPlayer(otherSlow.casterUUID());
+                if (other != null && other.serverLevel().dimension().location().equals(newCaster.serverLevel().dimension().location())) {
+                    sendCompletePlayerState(newCaster, other);
                 }
             }
         }
@@ -157,18 +177,50 @@ public class TimeControllerMod {
      * 2. 给所有非时缓玩家发送退出的时缓玩家的最终位置 (类似 Blink 瞬移)
      */
     public static void onTimeSlowRemoved(MinecraftServer server, UUID casterUUID) {
+        ServerPlayer exitingCaster = server.getPlayerList().getPlayer(casterUUID);
+        ResourceLocation dimensionId = exitingCaster == null
+                ? null
+                : exitingCaster.serverLevel().dimension().location();
+        onTimeSlowRemoved(server, casterUUID, dimensionId);
+    }
+
+    public static void onTimeSlowRemoved(MinecraftServer server, UUID casterUUID, ResourceLocation dimensionId) {
         TimeStopDamageHandler.flushForAttacker(server, casterUUID);
         ModMessages.sendToAllPlayers(new TimeSlowUpdateS2CPacket(casterUUID, true));
 
         TimeSlowSavedData data = TimeSlowSavedData.get(server);
         ServerPlayer exitingCaster = server.getPlayerList().getPlayer(casterUUID);
         if (exitingCaster != null) {
+            ResourceLocation visibilityDimension = dimensionId != null
+                    ? dimensionId
+                    : exitingCaster.serverLevel().dimension().location();
+            long currentTick = getUnifiedGameTime(server);
             for (ServerPlayer receiver : server.getPlayerList().getPlayers()) {
-                if (!data.isCaster(receiver.getUUID()) && receiver != exitingCaster) {
-                    receiver.connection.send(
-                            new net.minecraft.network.protocol.game.ClientboundTeleportEntityPacket(exitingCaster));
+                if (receiver != exitingCaster
+                        && receiver.serverLevel().dimension().location().equals(visibilityDimension)
+                        && !data.isActiveCaster(receiver.getUUID(), visibilityDimension, currentTick)) {
+                    sendCompletePlayerState(receiver, exitingCaster);
                 }
             }
         }
+    }
+
+    private static void sendCompletePlayerState(ServerPlayer receiver, ServerPlayer entity) {
+        receiver.connection.send(new ClientboundTeleportEntityPacket(entity));
+        receiver.connection.send(new ClientboundSetEntityDataPacket(
+                entity.getId(), entity.getEntityData().getNonDefaultValues()));
+
+        List<Pair<EquipmentSlot, ItemStack>> equipment = new ArrayList<>();
+        for (EquipmentSlot slot : EquipmentSlot.values()) {
+            equipment.add(Pair.of(slot, entity.getItemBySlot(slot)));
+        }
+        receiver.connection.send(new ClientboundSetEquipmentPacket(entity.getId(), equipment));
+        receiver.connection.send(new ClientboundUpdateAttributesPacket(
+                entity.getId(), entity.getAttributes().getSyncableAttributes()));
+
+        if (entity.getVehicle() != null) {
+            receiver.connection.send(new ClientboundSetPassengersPacket(entity.getVehicle()));
+        }
+        receiver.connection.send(new ClientboundSetPassengersPacket(entity));
     }
 }
