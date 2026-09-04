@@ -40,7 +40,7 @@ import net.minecraft.world.phys.Vec3;
  * </ul>
  * 只有 {@link SlowTickSemantics.Mode#FULL_FREEZE 完整冻结} 才会跳过实体 tick:
  * 新实体 (tickCount=0) 允许 tick 一次完成出生初始化 (参考 MegaTimeStop 的做法,
- * 避免出生插值未完成导致的抖动);已落地的箭直接冻结;
+ * 避免出生插值未完成导致的抖动);已落地的箭在任意受时缓影响时都会保持冻结;
  * 其余实体冻结但保留动量 (解冻后继续原轨迹),仅清除受击中生物的击退速度。
  */
 public final class EntitySlowHelper {
@@ -90,7 +90,7 @@ public final class EntitySlowHelper {
             return;
         }
 
-        // 已落地的箭: 冻结在原地,不做任何速度/位移变换
+        // 已落地的箭: 只要进入任意受时缓影响路径,都保持冻结,不做任何速度/位移变换
         if (isLandedArrow(entity)) {
             return;
         }
