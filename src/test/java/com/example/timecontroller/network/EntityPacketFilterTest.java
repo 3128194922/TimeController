@@ -7,6 +7,7 @@ import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientboundAnimatePacket;
 import net.minecraft.network.protocol.game.ClientboundHurtAnimationPacket;
+import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
 import net.minecraft.network.protocol.game.ClientboundMoveEntityPacket;
 import net.minecraft.network.protocol.game.ClientboundRemoveEntitiesPacket;
 import net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket;
@@ -16,10 +17,12 @@ import net.minecraft.network.protocol.game.ClientboundSetEquipmentPacket;
 import net.minecraft.network.protocol.game.ClientboundSetPassengersPacket;
 import net.minecraft.network.protocol.game.ClientboundTeleportEntityPacket;
 import net.minecraft.network.protocol.game.ClientboundUpdateAttributesPacket;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.UUID;
 
 public final class EntityPacketFilterTest {
 
@@ -46,6 +49,8 @@ public final class EntityPacketFilterTest {
     }
 
     private static void shouldClassifyLifecyclePackets() {
+        require(EntityPacketFilter.isLifecyclePacket(addEntityPacket(24)),
+                "生成包应识别为生命周期包");
         require(EntityPacketFilter.isLifecyclePacket(new ClientboundRemoveEntitiesPacket(25, 26)),
                 "移除包应识别为生命周期包");
     }
@@ -106,6 +111,20 @@ public final class EntityPacketFilterTest {
 
     private static ClientboundMoveEntityPacket movePacket(int entityId) {
         return new TestMovePacket(entityId);
+    }
+
+    private static ClientboundAddEntityPacket addEntityPacket(int entityId) {
+        return new ClientboundAddEntityPacket(entityId,
+                new UUID(0L, entityId),
+                1.0D,
+                2.0D,
+                3.0D,
+                0.0F,
+                0.0F,
+                EntityType.BAT,
+                0,
+                Vec3.ZERO,
+                0.0D);
     }
 
     private static final class TestMovePacket extends ClientboundMoveEntityPacket.Pos
