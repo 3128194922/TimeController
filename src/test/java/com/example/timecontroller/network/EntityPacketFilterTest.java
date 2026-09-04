@@ -17,7 +17,6 @@ import net.minecraft.network.protocol.game.ClientboundSetEquipmentPacket;
 import net.minecraft.network.protocol.game.ClientboundSetPassengersPacket;
 import net.minecraft.network.protocol.game.ClientboundTeleportEntityPacket;
 import net.minecraft.network.protocol.game.ClientboundUpdateAttributesPacket;
-import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.Arrays;
@@ -121,7 +120,7 @@ public final class EntityPacketFilterTest {
                 3.0D,
                 0.0F,
                 0.0F,
-                EntityType.BAT,
+                null,
                 0,
                 Vec3.ZERO,
                 0.0D);
