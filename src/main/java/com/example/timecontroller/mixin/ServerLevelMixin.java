@@ -23,15 +23,16 @@ import java.util.Optional;
 import java.util.function.Consumer;
 
 /**
- * 服务端实体慢动作 tick Mixin
+ * 服务端实体/世界节奏减速 Mixin
  * <p>
- * 拦截 {@link Level#guardEntityTick},对受时缓影响的实体执行慢动作模拟
- * ({@link EntitySlowHelper}),替代旧的跳 tick 方案:
+ * 在保留 Task 1 的维度隔离和统一时间基准前提下,拦截 {@link Level#guardEntityTick}
+ * 对受时缓影响的实体执行慢动作模拟 ({@link EntitySlowHelper})。实体语义固定为:
  * <ul>
+ *   <li>完全冻结: 仅 rate=0 或冻结黑名单时跳过 tick</li>
+ *   <li>普通实体: 继续完整执行原版 tick,仅按 rate 缩放本 tick 最终位移</li>
  *   <li>抛射体 (含所有 mod 弹体): 速度缩放 + 重力补偿,平滑慢速飞行且命中判定与视觉一致</li>
- *   <li>其他实体: 本 tick 位移按速率缩放</li>
+ *   <li>玩家: 中间速率由 Task 2 的包过滤/广播隔离负责,这里不重复实现</li>
  * </ul>
- * 完全时停 (rate=0) 或冻结黑名单实体跳过 tick。
  * 客户端 {@link ClientLevelMixin} 执行完全相同的变换,保证双端轨迹一致,不闪回。
  * <p>
  * 另外拦截计划 tick (红石中继器/比较器/侦测器/发射器) 与流体 tick (流水/岩浆):
@@ -41,7 +42,7 @@ import java.util.function.Consumer;
 @Mixin(ServerLevel.class)
 public abstract class ServerLevelMixin extends Level {
 
-    /** 计划 tick 累加器: 方块位置 → 累加值 (跳/执行的均匀分布) */
+    /** 计划/流体 tick 累加器: 方块位置 → 累加值 (跳/执行的均匀分布) */
     @Unique
     private final Map<BlockPos, Double> timeController$scheduledAccumulators = new HashMap<>();
 
