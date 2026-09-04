@@ -4,6 +4,7 @@ import com.example.timecontroller.data.TimeSlowData;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
@@ -54,8 +55,10 @@ public class ClientTimeSlowManager {
 
     public static boolean isLocalPlayerInSlow() {
         LocalPlayer player = Minecraft.getInstance().player;
-        if (player == null) return false;
-        return activeSlows.containsKey(player.getUUID());
+        ClientLevel level = Minecraft.getInstance().level;
+        if (player == null || level == null) return false;
+        TimeSlowData slow = activeSlows.get(player.getUUID());
+        return slow != null && slow.isInDimension(level.dimension().location());
     }
 
     public static Optional<TimeSlowData> getSlow(UUID casterUUID) {
@@ -76,10 +79,12 @@ public class ClientTimeSlowManager {
         // 镜像服务端: 玩家不受实体 tick 时缓影响
         if (entity instanceof Player) return 1.0;
 
+        ResourceLocation dimensionId = level.dimension().location();
         long now = level.getGameTime();
         double rate = 1.0;
         for (TimeSlowData d : activeSlows.values()) {
             if (d.isExpired(now)) continue;
+            if (!d.isInDimension(dimensionId)) continue;
             if (entity.getUUID().equals(d.casterUUID())) continue;
             if (clientAffects(d, entity, level)) {
                 rate = Math.min(rate, d.effectiveTickRate());
@@ -89,11 +94,16 @@ public class ClientTimeSlowManager {
     }
 
     private static boolean clientAffects(TimeSlowData d, Entity entity, ClientLevel level) {
+        if (!d.isInDimension(level.dimension().location())) {
+            return false;
+        }
         return switch (d.mode()) {
             case GLOBAL -> true;
             case SPHERE_FOLLOW -> {
                 Player caster = level.getPlayerByUUID(d.casterUUID());
-                yield caster != null && entity.distanceToSqr(caster) <= d.radius() * d.radius();
+                yield caster != null
+                        && d.isInDimension(caster.level().dimension().location())
+                        && entity.distanceToSqr(caster) <= d.radius() * d.radius();
             }
             case SPHERE_FIXED -> {
                 Vec3 center = d.fixedCenter();
@@ -116,15 +126,19 @@ public class ClientTimeSlowManager {
         if (activeSlows.isEmpty()) return 1.0;
         ClientLevel level = Minecraft.getInstance().level;
         if (level == null) return 1.0;
+        ResourceLocation dimensionId = level.dimension().location();
         long now = level.getGameTime();
         double rate = 1.0;
         for (TimeSlowData d : activeSlows.values()) {
             if (d.isExpired(now)) continue;
+            if (!d.isInDimension(dimensionId)) continue;
             double r = switch (d.mode()) {
                 case GLOBAL -> d.effectiveTickRate();
                 case SPHERE_FOLLOW -> {
                     Player caster = level.getPlayerByUUID(d.casterUUID());
-                    yield caster != null && caster.distanceToSqr(x, y, z) <= d.radius() * d.radius()
+                    yield caster != null
+                            && d.isInDimension(caster.level().dimension().location())
+                            && caster.distanceToSqr(x, y, z) <= d.radius() * d.radius()
                             ? d.effectiveTickRate() : 1.0;
                 }
                 case SPHERE_FIXED -> {

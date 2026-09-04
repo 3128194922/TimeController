@@ -14,6 +14,7 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -168,9 +169,10 @@ public class TimeControllerCommand {
             fixedCenter = src.getPosition();
         }
 
-        long startTick = server.overworld().getGameTime();
+        long startTick = TimeControllerMod.getUnifiedGameTime(server);
+        ResourceLocation dimensionId = src.getLevel().dimension().location();
         TimeSlowData data = new TimeSlowData(
-                casterUUID, mode, percentage, duration, startTick,
+                casterUUID, dimensionId, mode, percentage, duration, startTick,
                 fixedCenter, radius, targetUUIDs
         );
 

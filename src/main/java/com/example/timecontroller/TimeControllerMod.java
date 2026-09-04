@@ -46,6 +46,10 @@ public class TimeControllerMod {
         MinecraftForge.EVENT_BUS.register(this);
     }
 
+    public static long getUnifiedGameTime(MinecraftServer server) {
+        return server.overworld().getGameTime();
+    }
+
     // ── Mod bus 事件 (必须用 @Mod.EventBusSubscriber(bus = MOD)) ──
     // FMLCommonSetupEvent 属于 mod event bus,无法通过 MinecraftForge.EVENT_BUS 监听
 
@@ -89,7 +93,7 @@ public class TimeControllerMod {
         TimeSlowSavedData data = TimeSlowSavedData.get(server);
 
         // 清理过期配置
-        var expired = data.cleanupExpired(server.overworld().getGameTime());
+        var expired = data.cleanupExpired(getUnifiedGameTime(server));
         for (UUID casterUUID : expired) {
             onTimeSlowRemoved(server, casterUUID);
         }

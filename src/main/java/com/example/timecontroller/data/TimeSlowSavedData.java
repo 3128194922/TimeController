@@ -8,6 +8,7 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.phys.Vec3;
@@ -23,6 +24,7 @@ import java.util.*;
 public class TimeSlowSavedData extends SavedData {
 
     private static final String DATA_NAME = TimeControllerMod.MODID + "_timeslow";
+    private static final ResourceLocation DEFAULT_DIMENSION = new ResourceLocation("minecraft", "overworld");
 
     /** casterUUID → 时缓配置 (一个施法者最多一条) */
     private final Map<UUID, TimeSlowData> activeSlows = new HashMap<>();
@@ -86,6 +88,7 @@ public class TimeSlowSavedData extends SavedData {
      */
     public Optional<TimeSlowData> getEffectiveSlow(Entity entity, ServerLevel level, long currentTick) {
         return activeSlows.values().stream()
+                .filter(d -> d.isInDimension(level.dimension().location()))
                 .filter(d -> d.affectsEntity(entity, level, currentTick))
                 .max(Comparator.comparingInt(TimeSlowData::percentage));
     }
@@ -97,9 +100,11 @@ public class TimeSlowSavedData extends SavedData {
      */
     public double getRateAt(ServerLevel level, BlockPos pos, long currentTick) {
         if (activeSlows.isEmpty()) return 1.0;
+        ResourceLocation dimensionId = level.dimension().location();
         double rate = 1.0;
         for (TimeSlowData d : activeSlows.values()) {
             if (d.isExpired(currentTick)) continue;
+            if (!d.isInDimension(dimensionId)) continue;
             double r = switch (d.mode()) {
                 case GLOBAL -> d.effectiveTickRate();
                 case SPHERE_FIXED -> {
@@ -123,10 +128,12 @@ public class TimeSlowSavedData extends SavedData {
      * GLOBAL 模式时缓的最小速率 (无全局时缓返回 1.0)。
      * 用于世界级系统 (天气) — 这类资源是维度共享的,只有全局时缓能影响。
      */
-    public double getGlobalRate(long currentTick) {
+    public double getGlobalRate(ResourceLocation dimensionId, long currentTick) {
         double rate = 1.0;
         for (TimeSlowData d : activeSlows.values()) {
-            if (d.mode() == TimeSlowMode.GLOBAL && !d.isExpired(currentTick)) {
+            if (d.mode() == TimeSlowMode.GLOBAL
+                    && d.isInDimension(dimensionId)
+                    && !d.isExpired(currentTick)) {
                 rate = Math.min(rate, d.effectiveTickRate());
             }
         }
@@ -161,6 +168,7 @@ public class TimeSlowSavedData extends SavedData {
         for (TimeSlowData data : activeSlows.values()) {
             CompoundTag entry = new CompoundTag();
             entry.putUUID("caster", data.casterUUID());
+            entry.putString("dimension", data.dimensionId().toString());
             entry.putString("mode", data.mode().name());
             entry.putInt("percentage", data.percentage());
             entry.putLong("duration", data.durationTicks());
@@ -206,6 +214,9 @@ public class TimeSlowSavedData extends SavedData {
         for (int i = 0; i < list.size(); i++) {
             CompoundTag entry = list.getCompound(i);
             UUID caster = entry.getUUID("caster");
+            ResourceLocation dimensionId = entry.contains("dimension", Tag.TAG_STRING)
+                    ? new ResourceLocation(entry.getString("dimension"))
+                    : DEFAULT_DIMENSION;
             TimeSlowMode mode = TimeSlowMode.valueOf(entry.getString("mode"));
             int percentage = entry.getInt("percentage");
             long duration = entry.getLong("duration");
@@ -223,7 +234,7 @@ public class TimeSlowSavedData extends SavedData {
                     targets.add(UUID.fromString(uuidList.getString(j)));
                 }
             }
-            data.activeSlows.put(caster, new TimeSlowData(caster, mode, percentage, duration, startTick,
+            data.activeSlows.put(caster, new TimeSlowData(caster, dimensionId, mode, percentage, duration, startTick,
                     fixedCenter, radius, targets));
         }
 

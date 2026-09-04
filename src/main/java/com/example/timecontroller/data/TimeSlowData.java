@@ -1,6 +1,7 @@
 package com.example.timecontroller.data;
 
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
@@ -17,6 +18,7 @@ import java.util.UUID;
  */
 public record TimeSlowData(
         UUID casterUUID,        // 施法者 UUID (豁免)
+        ResourceLocation dimensionId, // 时缓所属维度 ID
         TimeSlowMode mode,      // 作用范围模式
         int percentage,         // 0-100, 100=完全时停
         long durationTicks,     // -1=无限
@@ -35,6 +37,10 @@ public record TimeSlowData(
         return durationTicks != -1 && (currentTick - startTick) >= durationTicks;
     }
 
+    public boolean isInDimension(ResourceLocation dimensionId) {
+        return this.dimensionId.equals(dimensionId);
+    }
+
     /**
      * 判断某实体是否受此时缓影响
      *
@@ -44,6 +50,7 @@ public record TimeSlowData(
      */
     public boolean affectsEntity(Entity entity, ServerLevel level, long currentTick) {
         if (isExpired(currentTick)) return false;
+        if (!isInDimension(level.dimension().location())) return false;
         // 施法者本人豁免
         if (entity.getUUID().equals(casterUUID)) return false;
         // 所有玩家不受实体 tick 影响 (玩家间隔离走包搁置逻辑)
@@ -53,7 +60,7 @@ public record TimeSlowData(
             case GLOBAL -> true;
             case SPHERE_FOLLOW -> {
                 ServerPlayer caster = level.getServer().getPlayerList().getPlayer(casterUUID);
-                if (caster == null) yield false;
+                if (caster == null || !isInDimension(caster.serverLevel().dimension().location())) yield false;
                 yield entity.distanceToSqr(caster) <= radius * radius;
             }
             case SPHERE_FIXED -> {
@@ -72,6 +79,7 @@ public record TimeSlowData(
 
     public void encode(FriendlyByteBuf buf) {
         buf.writeUUID(casterUUID);
+        buf.writeResourceLocation(dimensionId);
         buf.writeEnum(mode);
         buf.writeInt(percentage);
         buf.writeLong(durationTicks);
@@ -93,6 +101,7 @@ public record TimeSlowData(
 
     public static TimeSlowData decode(FriendlyByteBuf buf) {
         UUID casterUUID = buf.readUUID();
+        ResourceLocation dimensionId = buf.readResourceLocation();
         TimeSlowMode mode = buf.readEnum(TimeSlowMode.class);
         int percentage = buf.readInt();
         long durationTicks = buf.readLong();
@@ -107,7 +116,7 @@ public record TimeSlowData(
         for (int i = 0; i < targetCount; i++) {
             targets.add(buf.readUUID());
         }
-        return new TimeSlowData(casterUUID, mode, percentage, durationTicks, startTick,
+        return new TimeSlowData(casterUUID, dimensionId, mode, percentage, durationTicks, startTick,
                 fixedCenter, radius, targets);
     }
 }

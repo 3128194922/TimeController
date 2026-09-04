@@ -1,5 +1,6 @@
 package com.example.timecontroller.mixin;
 
+import com.example.timecontroller.TimeControllerMod;
 import com.example.timecontroller.data.TimeSlowData;
 import com.example.timecontroller.data.TimeSlowSavedData;
 import com.example.timecontroller.util.EntitySlowHelper;
@@ -66,7 +67,8 @@ public abstract class ServerLevelMixin extends Level {
         MinecraftServer server = self.getServer();
         if (server != null) {
             TimeSlowSavedData data = TimeSlowSavedData.get(server);
-            Optional<TimeSlowData> slow = data.getEffectiveSlow(p_46655_, self, self.getGameTime());
+            long currentTick = TimeControllerMod.getUnifiedGameTime(server);
+            Optional<TimeSlowData> slow = data.getEffectiveSlow(p_46655_, self, currentTick);
             if (slow.isPresent()) {
                 double rate = slow.get().effectiveTickRate();
                 EntitySlowHelper.slowTick(p_46655_, rate,
@@ -90,7 +92,7 @@ public abstract class ServerLevelMixin extends Level {
         MinecraftServer server = self.getServer();
         if (server == null) return;
         TimeSlowSavedData data = TimeSlowSavedData.get(server);
-        double rate = data.getRateAt(self, pos, self.getGameTime());
+        double rate = data.getRateAt(self, pos, TimeControllerMod.getUnifiedGameTime(server));
         if (rate >= 1.0) {
             timeController$scheduledAccumulators.remove(pos);
             return;
@@ -117,7 +119,7 @@ public abstract class ServerLevelMixin extends Level {
         MinecraftServer server = self.getServer();
         if (server == null) return;
         TimeSlowSavedData data = TimeSlowSavedData.get(server);
-        double rate = data.getRateAt(self, pos, self.getGameTime());
+        double rate = data.getRateAt(self, pos, TimeControllerMod.getUnifiedGameTime(server));
         if (rate >= 1.0) {
             timeController$scheduledAccumulators.remove(pos);
             return;
@@ -148,7 +150,8 @@ public abstract class ServerLevelMixin extends Level {
         ServerLevel self = (ServerLevel) (Object) this;
         MinecraftServer server = self.getServer();
         if (server == null) return;
-        double rate = TimeSlowSavedData.get(server).getGlobalRate(self.getGameTime());
+        double rate = TimeSlowSavedData.get(server)
+                .getGlobalRate(self.dimension().location(), TimeControllerMod.getUnifiedGameTime(server));
         if (rate >= 1.0) {
             return;
         }

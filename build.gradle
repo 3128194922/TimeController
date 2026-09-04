@@ -131,6 +131,12 @@ tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
 }
 
+tasks.register('runTimeControllerTests', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.example.timecontroller.TimeControllerTestSuite'
+}
+
 mixin {
     add sourceSets.main, 'timecontroller.refmap.json'
     config 'timecontroller.mixins.json'
