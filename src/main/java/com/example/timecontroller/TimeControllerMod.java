@@ -6,6 +6,7 @@ import com.example.timecontroller.data.ProjectileGravityManager;
 import com.example.timecontroller.data.ProjectileGravityReloadListener;
 import com.example.timecontroller.data.TimeSlowData;
 import com.example.timecontroller.data.TimeSlowSavedData;
+import com.example.timecontroller.damage.TimeStopDamageHandler;
 import com.example.timecontroller.network.GravityTableSyncS2CPacket;
 import com.example.timecontroller.network.ModMessages;
 import com.example.timecontroller.network.TimeSlowSyncS2CPacket;
@@ -106,6 +107,7 @@ public class TimeControllerMod {
         // 同步数据包重力表,保证客户端慢动作补偿与服务端一致
         ModMessages.sendToPlayer(
                 new GravityTableSyncS2CPacket(ProjectileGravityManager.getServerTable()), player);
+        TimeStopDamageHandler.flushForTarget(server, player);
     }
 
     @SubscribeEvent
@@ -151,6 +153,7 @@ public class TimeControllerMod {
      * 2. 给所有非时缓玩家发送退出的时缓玩家的最终位置 (类似 Blink 瞬移)
      */
     public static void onTimeSlowRemoved(MinecraftServer server, UUID casterUUID) {
+        TimeStopDamageHandler.flushForAttacker(server, casterUUID);
         ModMessages.sendToAllPlayers(new TimeSlowUpdateS2CPacket(casterUUID, true));
 
         TimeSlowSavedData data = TimeSlowSavedData.get(server);

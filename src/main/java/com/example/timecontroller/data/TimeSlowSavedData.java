@@ -27,6 +27,9 @@ public class TimeSlowSavedData extends SavedData {
     /** casterUUID → 时缓配置 (一个施法者最多一条) */
     private final Map<UUID, TimeSlowData> activeSlows = new HashMap<>();
 
+    /** casterUUID → targetUUID → 累计伤害 (时停结束后结算) */
+    private final DelayedDamageQueue delayedDamage = new DelayedDamageQueue();
+
     // ── 获取/管理 ──
 
     public Collection<TimeSlowData> getAllSlows() {
@@ -50,6 +53,32 @@ public class TimeSlowSavedData extends SavedData {
         if (activeSlows.remove(casterUUID) != null) {
             setDirty();
         }
+    }
+
+    public void queueDelayedDamage(UUID attackerUUID, UUID targetUUID, float amount) {
+        delayedDamage.add(attackerUUID, targetUUID, amount);
+        setDirty();
+    }
+
+    public Map<UUID, Float> drainDelayedDamage(UUID attackerUUID) {
+        Map<UUID, Float> result = delayedDamage.drain(attackerUUID);
+        if (!result.isEmpty()) {
+            setDirty();
+        }
+        return result;
+    }
+
+    public Map<UUID, Float> drainDelayedDamageForTarget(UUID targetUUID) {
+        Map<UUID, Float> result = delayedDamage.drainForTarget(targetUUID);
+        if (!result.isEmpty()) {
+            setDirty();
+        }
+        return result;
+    }
+
+    public void restoreDelayedDamage(UUID attackerUUID, UUID targetUUID, float amount) {
+        delayedDamage.add(attackerUUID, targetUUID, amount);
+        setDirty();
     }
 
     /**
@@ -152,6 +181,22 @@ public class TimeSlowSavedData extends SavedData {
             list.add(entry);
         }
         tag.put("slows", list);
+
+        ListTag delayedList = new ListTag();
+        for (Map.Entry<UUID, Map<UUID, Float>> attackerEntry : delayedDamage.snapshot().entrySet()) {
+            CompoundTag attackerTag = new CompoundTag();
+            attackerTag.putUUID("attacker", attackerEntry.getKey());
+            ListTag targets = new ListTag();
+            for (Map.Entry<UUID, Float> targetEntry : attackerEntry.getValue().entrySet()) {
+                CompoundTag targetTag = new CompoundTag();
+                targetTag.putUUID("target", targetEntry.getKey());
+                targetTag.putFloat("amount", targetEntry.getValue());
+                targets.add(targetTag);
+            }
+            attackerTag.put("targets", targets);
+            delayedList.add(attackerTag);
+        }
+        tag.put("delayedDamage", delayedList);
         return tag;
     }
 
@@ -180,6 +225,19 @@ public class TimeSlowSavedData extends SavedData {
             }
             data.activeSlows.put(caster, new TimeSlowData(caster, mode, percentage, duration, startTick,
                     fixedCenter, radius, targets));
+        }
+
+        ListTag delayedList = tag.getList("delayedDamage", Tag.TAG_COMPOUND);
+        for (int i = 0; i < delayedList.size(); i++) {
+            CompoundTag attackerTag = delayedList.getCompound(i);
+            if (!attackerTag.hasUUID("attacker")) continue;
+            UUID attacker = attackerTag.getUUID("attacker");
+            ListTag targets = attackerTag.getList("targets", Tag.TAG_COMPOUND);
+            for (int j = 0; j < targets.size(); j++) {
+                CompoundTag targetTag = targets.getCompound(j);
+                if (!targetTag.hasUUID("target")) continue;
+                data.delayedDamage.add(attacker, targetTag.getUUID("target"), targetTag.getFloat("amount"));
+            }
         }
         return data;
     }
