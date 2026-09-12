@@ -199,7 +199,7 @@ Mixin `LivingEntityMixin` 在 `hurt()` 注入:当时缓玩家(caster)发起攻�
 ## 文件结构
 
 ```
-src/main/java/com/example/timecontroller/
+src/main/java/com/timecontroller/
 ├── TimeControllerMod.java              # 主Mod类,事件处理,状态同步
 ├── data/
 │   ├── TimeSlowMode.java               # 作用范围枚举

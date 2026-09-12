@@ -25,20 +25,20 @@
 ### Task 1: 增加维度 ID并统一服务端/客户端时缓判定
 
 **Files:**
-- Modify: `src/main/java/com/example/timecontroller/data/TimeSlowData.java`
-- Modify: `src/main/java/com/example/timecontroller/data/TimeSlowSavedData.java`
-- Modify: `src/main/java/com/example/timecontroller/command/TimeControllerCommand.java`
-- Modify: `src/main/java/com/example/timecontroller/mixin/ServerLevelMixin.java`
-- Modify: `src/main/java/com/example/timecontroller/client/ClientTimeSlowManager.java`
-- Modify: `src/main/java/com/example/timecontroller/util/SlowRateAccess.java`
-- Modify: `src/main/java/com/example/timecontroller/TimeControllerMod.java`
-- Test: `src/test/java/com/example/timecontroller/data/TimeSlowDataDimensionTest.java`
+- Modify: `src/main/java/com/timecontroller/data/TimeSlowData.java`
+- Modify: `src/main/java/com/timecontroller/data/TimeSlowSavedData.java`
+- Modify: `src/main/java/com/timecontroller/command/TimeControllerCommand.java`
+- Modify: `src/main/java/com/timecontroller/mixin/ServerLevelMixin.java`
+- Modify: `src/main/java/com/timecontroller/client/ClientTimeSlowManager.java`
+- Modify: `src/main/java/com/timecontroller/util/SlowRateAccess.java`
+- Modify: `src/main/java/com/timecontroller/TimeControllerMod.java`
+- Test: `src/test/java/com/timecontroller/data/TimeSlowDataDimensionTest.java`
 
 **Interfaces:**
 - Produces `TimeSlowData.dimensionId(): ResourceLocation` and `TimeSlowData.isInDimension(ResourceLocation): boolean`.
 - `TimeSlowSavedData` 的实体和位置查询继续接收 `ServerLevel`，但必须先调用 `isInDimension(level.dimension().location())`。
 - `TimeSlowData.encode/decode` 和 SavedData NBT 使用同一个维度 ID 字段名 `dimension`。
-- `build.gradle` 增加 `runTimeControllerTests` JavaExec 入口，执行 `com.example.timecontroller.TimeControllerTestSuite`；该入口在 Task 5 完成后扩展测试列表。
+- `build.gradle` 增加 `runTimeControllerTests` JavaExec 入口，执行 `com.timecontroller.TimeControllerTestSuite`；该入口在 Task 5 完成后扩展测试列表。
 
 - [ ] **Step 1: 写维度判定失败测试**
 
@@ -95,16 +95,16 @@ require(original.dimensionId().equals(decoded.dimensionId()), "网络维度未�
 提交仅包含本任务列出的源码、测试和 `build.gradle`：
 
 ```text
-git add build.gradle src/main/java/com/example/timecontroller/data/TimeSlowData.java src/main/java/com/example/timecontroller/data/TimeSlowSavedData.java src/main/java/com/example/timecontroller/command/TimeControllerCommand.java src/main/java/com/example/timecontroller/mixin/ServerLevelMixin.java src/main/java/com/example/timecontroller/client/ClientTimeSlowManager.java src/main/java/com/example/timecontroller/util/SlowRateAccess.java src/main/java/com/example/timecontroller/TimeControllerMod.java src/test/java/com/example/timecontroller/data/TimeSlowDataDimensionTest.java
+git add build.gradle src/main/java/com/timecontroller/data/TimeSlowData.java src/main/java/com/timecontroller/data/TimeSlowSavedData.java src/main/java/com/timecontroller/command/TimeControllerCommand.java src/main/java/com/timecontroller/mixin/ServerLevelMixin.java src/main/java/com/timecontroller/client/ClientTimeSlowManager.java src/main/java/com/timecontroller/util/SlowRateAccess.java src/main/java/com/timecontroller/TimeControllerMod.java src/test/java/com/timecontroller/data/TimeSlowDataDimensionTest.java
 git commit -m "fix: isolate time slow state by dimension"
 ```
 
 ### Task 2: 完善玩家实体状态包过滤
 
 **Files:**
-- Modify: `src/main/java/com/example/timecontroller/mixin/ServerGamePacketListenerImplMixin.java`
-- Create: `src/main/java/com/example/timecontroller/mixin/EntityPacketFilter.java`
-- Test: `src/test/java/com/example/timecontroller/network/EntityPacketFilterTest.java`
+- Modify: `src/main/java/com/timecontroller/mixin/ServerGamePacketListenerImplMixin.java`
+- Create: `src/main/java/com/timecontroller/mixin/EntityPacketFilter.java`
+- Test: `src/test/java/com/timecontroller/network/EntityPacketFilterTest.java`
 
 **Interfaces:**
 - `EntityPacketFilter.extractEntityIds(Packet<?> packet): IntStream` 返回包关联的全部实体 ID。
@@ -160,17 +160,17 @@ ClientboundSetEntityLinkPacket.getSourceId() + getDestId()
 运行 `git diff --check` 后提交：
 
 ```text
-git add src/main/java/com/example/timecontroller/mixin/ServerGamePacketListenerImplMixin.java src/main/java/com/example/timecontroller/mixin/EntityPacketFilter.java src/test/java/com/example/timecontroller/network/EntityPacketFilterTest.java
+git add src/main/java/com/timecontroller/mixin/ServerGamePacketListenerImplMixin.java src/main/java/com/timecontroller/mixin/EntityPacketFilter.java src/test/java/com/timecontroller/network/EntityPacketFilterTest.java
 git commit -m "fix: filter time stopped player state packets"
 ```
 
 ### Task 3: 修复音效包装器 Tick 生命周期
 
 **Files:**
-- Modify: `src/main/java/com/example/timecontroller/client/SlowedSoundInstance.java`
-- Create: `src/main/java/com/example/timecontroller/client/SlowedTickableSoundInstance.java`
-- Modify: `src/main/java/com/example/timecontroller/mixin/client/SoundEngineMixin.java`
-- Test: `src/test/java/com/example/timecontroller/client/SoundWrapperTest.java`
+- Modify: `src/main/java/com/timecontroller/client/SlowedSoundInstance.java`
+- Create: `src/main/java/com/timecontroller/client/SlowedTickableSoundInstance.java`
+- Modify: `src/main/java/com/timecontroller/mixin/client/SoundEngineMixin.java`
+- Test: `src/test/java/com/timecontroller/client/SoundWrapperTest.java`
 
 **Interfaces:**
 - `SlowedSoundInstance implements SoundInstance`，不得实现 `TickableSoundInstance`。
@@ -202,19 +202,19 @@ git commit -m "fix: filter time stopped player state packets"
 - [ ] **Step 6: 提交**
 
 ```text
-git add src/main/java/com/example/timecontroller/client/SlowedSoundInstance.java src/main/java/com/example/timecontroller/client/SlowedTickableSoundInstance.java src/main/java/com/example/timecontroller/mixin/client/SoundEngineMixin.java src/test/java/com/example/timecontroller/client/SoundWrapperTest.java
+git add src/main/java/com/timecontroller/client/SlowedSoundInstance.java src/main/java/com/timecontroller/client/SlowedTickableSoundInstance.java src/main/java/com/timecontroller/mixin/client/SoundEngineMixin.java src/test/java/com/timecontroller/client/SoundWrapperTest.java
 git commit -m "fix: preserve slowed sound tick lifecycle"
 ```
 
 ### Task 4: 固化普通实体语义并修正文档注释
 
 **Files:**
-- Modify: `src/main/java/com/example/timecontroller/util/EntitySlowHelper.java`
-- Modify: `src/main/java/com/example/timecontroller/mixin/ServerLevelMixin.java`
-- Modify: `src/main/java/com/example/timecontroller/util/SlowTickingBlockEntity.java`
-- Create: `src/main/java/com/example/timecontroller/util/SlowTickSemantics.java`
+- Modify: `src/main/java/com/timecontroller/util/EntitySlowHelper.java`
+- Modify: `src/main/java/com/timecontroller/mixin/ServerLevelMixin.java`
+- Modify: `src/main/java/com/timecontroller/util/SlowTickingBlockEntity.java`
+- Create: `src/main/java/com/timecontroller/util/SlowTickSemantics.java`
 - Modify: `README.md`
-- Test: `src/test/java/com/example/timecontroller/util/EntitySlowSemanticsTest.java`
+- Test: `src/test/java/com/timecontroller/util/EntitySlowSemanticsTest.java`
 
 **Interfaces:**
 - 保持 `EntitySlowHelper.slowTick(Entity, double, Runnable)` 签名不变。
@@ -246,14 +246,14 @@ git commit -m "fix: preserve slowed sound tick lifecycle"
 - [ ] **Step 6: 提交**
 
 ```text
-git add README.md src/main/java/com/example/timecontroller/util/EntitySlowHelper.java src/main/java/com/example/timecontroller/mixin/ServerLevelMixin.java src/main/java/com/example/timecontroller/util/SlowTickingBlockEntity.java src/test/java/com/example/timecontroller/util/EntitySlowSemanticsTest.java
+git add README.md src/main/java/com/timecontroller/util/EntitySlowHelper.java src/main/java/com/timecontroller/mixin/ServerLevelMixin.java src/main/java/com/timecontroller/util/SlowTickingBlockEntity.java src/test/java/com/timecontroller/util/EntitySlowSemanticsTest.java
 git commit -m "docs: clarify TimeController tick semantics"
 ```
 
 ### Task 5: 增加测试入口和单人/专用服验收矩阵
 
 **Files:**
-- Create: `src/test/java/com/example/timecontroller/TimeControllerTestSuite.java`
+- Create: `src/test/java/com/timecontroller/TimeControllerTestSuite.java`
 - Modify: `build.gradle`
 - Modify: `README.md`
 
@@ -279,7 +279,7 @@ git commit -m "docs: clarify TimeController tick semantics"
 tasks.register('runTimeControllerTests', JavaExec) {
     dependsOn testClasses
     classpath = sourceSets.test.runtimeClasspath
-    mainClass = 'com.example.timecontroller.TimeControllerTestSuite'
+    mainClass = 'com.timecontroller.TimeControllerTestSuite'
 }
 ```
 
@@ -296,7 +296,7 @@ README 记录每个场景的命令、参与玩家和预期：单人集成服、�
 - [ ] **Step 6: 提交**
 
 ```text
-git add build.gradle README.md src/test/java/com/example/timecontroller/TimeControllerTestSuite.java
+git add build.gradle README.md src/test/java/com/timecontroller/TimeControllerTestSuite.java
 git commit -m "test: add TimeController regression suite"
 ```
 

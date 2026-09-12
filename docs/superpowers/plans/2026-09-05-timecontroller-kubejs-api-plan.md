@@ -27,10 +27,10 @@
 - Modify: `build.gradle` — 增加与 ParticleJS 一致的 KubeJS/Architectury/Rhino `compileOnly` 本地接口路径。
 - Modify: `src/main/resources/META-INF/mods.toml` — 增加 optional KubeJS dependency。
 - Create: `src/main/resources/kubejs.plugins.txt` — 声明插件类名。
-- Create: `src/main/java/com/example/timecontroller/kubejs/TimeControllerKubeJSPlugin.java` — 实现 `KubeJSPlugin` 并注册 `TimeController` 绑定。
-- Create: `src/main/java/com/example/timecontroller/kubejs/TimeControllerKubeJSBindings.java` — 先建立公开方法签名和服务端对象转换入口。
-- Create: `src/test/java/com/example/timecontroller/kubejs/KubeJSIntegrationResourceTest.java` — 检查插件资源与可选依赖声明。
-- Modify: `src/test/java/com/example/timecontroller/TimeControllerTestSuite.java` — 加入资源测试。
+- Create: `src/main/java/com/timecontroller/kubejs/TimeControllerKubeJSPlugin.java` — 实现 `KubeJSPlugin` 并注册 `TimeController` 绑定。
+- Create: `src/main/java/com/timecontroller/kubejs/TimeControllerKubeJSBindings.java` — 先建立公开方法签名和服务端对象转换入口。
+- Create: `src/test/java/com/timecontroller/kubejs/KubeJSIntegrationResourceTest.java` — 检查插件资源与可选依赖声明。
+- Modify: `src/test/java/com/timecontroller/TimeControllerTestSuite.java` — 加入资源测试。
 
 **Interfaces:**
 - Produces `TimeControllerKubeJSPlugin.registerBindings(BindingsEvent)`，注册 `event.add("TimeController", new TimeControllerKubeJSBindings())`。
@@ -38,7 +38,7 @@
 
 - [ ] **Step 1: 写资源失败测试**
 
-测试读取 classpath 中的 `kubejs.plugins.txt`，要求唯一非空类名为 `com.example.timecontroller.kubejs.TimeControllerKubeJSPlugin`；同时读取 `mods.toml`，要求包含 `modId="kubejs"` 和 `mandatory=false`。
+测试读取 classpath 中的 `kubejs.plugins.txt`，要求唯一非空类名为 `com.timecontroller.kubejs.TimeControllerKubeJSPlugin`；同时读取 `mods.toml`，要求包含 `modId="kubejs"` 和 `mandatory=false`。
 
 - [ ] **Step 2: 运行测试确认失败**
 
@@ -59,16 +59,16 @@
 - [ ] **Step 5: 提交**
 
 ```text
-git add build.gradle src/main/resources/META-INF/mods.toml src/main/resources/kubejs.plugins.txt src/main/java/com/example/timecontroller/kubejs src/test/java/com/example/timecontroller/kubejs src/test/java/com/example/timecontroller/TimeControllerTestSuite.java
+git add build.gradle src/main/resources/META-INF/mods.toml src/main/resources/kubejs.plugins.txt src/main/java/com/timecontroller/kubejs src/test/java/com/timecontroller/kubejs src/test/java/com/timecontroller/TimeControllerTestSuite.java
 git commit -m "feat: add optional KubeJS plugin entry"
 ```
 
 ### Task 2: 抽取命令和脚本共用的时缓服务
 
 **Files:**
-- Create: `src/main/java/com/example/timecontroller/TimeControllerService.java` — 共用添加、移除、查询和射线目标逻辑。
-- Modify: `src/main/java/com/example/timecontroller/command/TimeControllerCommand.java` — 改用服务类，保持命令文字和参数行为。
-- Create: `src/test/java/com/example/timecontroller/TimeControllerServiceTest.java` — 测试不依赖真实服务器的参数/数据构造辅助。
+- Create: `src/main/java/com/timecontroller/TimeControllerService.java` — 共用添加、移除、查询和射线目标逻辑。
+- Modify: `src/main/java/com/timecontroller/command/TimeControllerCommand.java` — 改用服务类，保持命令文字和参数行为。
+- Create: `src/test/java/com/timecontroller/TimeControllerServiceTest.java` — 测试不依赖真实服务器的参数/数据构造辅助。
 
 **Interfaces:**
 - `TimeSlowData add(ServerLevel level, ServerPlayer caster, TimeSlowMode mode, int percentage, long duration, double radius, Vec3 fixedCenter, Set<UUID> targets)`：使用统一服务端 tick，写入 `TimeSlowSavedData` 后调用 `TimeControllerMod.onTimeSlowAdded`。
@@ -100,16 +100,16 @@ git commit -m "feat: add optional KubeJS plugin entry"
 - [ ] **Step 5: 提交**
 
 ```text
-git add src/main/java/com/example/timecontroller/TimeControllerService.java src/main/java/com/example/timecontroller/command/TimeControllerCommand.java src/test/java/com/example/timecontroller/TimeControllerServiceTest.java
+git add src/main/java/com/timecontroller/TimeControllerService.java src/main/java/com/timecontroller/command/TimeControllerCommand.java src/test/java/com/timecontroller/TimeControllerServiceTest.java
 git commit -m "refactor: share time slow operations"
 ```
 
 ### Task 3: 实现完整 KubeJS 绑定和严格选项解析
 
 **Files:**
-- Modify: `src/main/java/com/example/timecontroller/kubejs/TimeControllerKubeJSBindings.java` — 实现公开 API。
-- Create: `src/main/java/com/example/timecontroller/kubejs/TimeControllerKubeJSOptions.java` — 解析 Map、坐标、实体集合和数值。
-- Create: `src/test/java/com/example/timecontroller/kubejs/TimeControllerKubeJSOptionsTest.java` — 覆盖五种模式和错误路径。
+- Modify: `src/main/java/com/timecontroller/kubejs/TimeControllerKubeJSBindings.java` — 实现公开 API。
+- Create: `src/main/java/com/timecontroller/kubejs/TimeControllerKubeJSOptions.java` — 解析 Map、坐标、实体集合和数值。
+- Create: `src/test/java/com/timecontroller/kubejs/TimeControllerKubeJSOptionsTest.java` — 覆盖五种模式和错误路径。
 
 **Interfaces:**
 - `TimeControllerKubeJSOptions.parse(Map<?, ?> values)` 返回不可变解析结果：`mode`、`percentage`、`duration`、`radius`、`center`、`targets`、`range`。
@@ -144,7 +144,7 @@ Level 转换支持 `ServerLevel` 和 `ServerLevelKJS.kjs$self()`；玩家必须�
 - [ ] **Step 6: 提交**
 
 ```text
-git add src/main/java/com/example/timecontroller/kubejs src/test/java/com/example/timecontroller/kubejs
+git add src/main/java/com/timecontroller/kubejs src/test/java/com/timecontroller/kubejs
 git commit -m "feat: expose TimeController API to KubeJS"
 ```
 
@@ -152,7 +152,7 @@ git commit -m "feat: expose TimeController API to KubeJS"
 
 **Files:**
 - Modify: `README.md` — 增加 KubeJS 安装、脚本示例、生命周期和错误边界。
-- Modify: `src/test/java/com/example/timecontroller/TimeControllerTestSuite.java` — 确保资源、服务、解析测试均被调用。
+- Modify: `src/test/java/com/timecontroller/TimeControllerTestSuite.java` — 确保资源、服务、解析测试均被调用。
 - Modify: `build.gradle` — 将回归任务描述扩展为 KubeJS 集成纯 Java 套件（若 Task 1 已修改则只补描述）。
 
 - [ ] **Step 1: 增加 README 示例**
@@ -172,7 +172,7 @@ git commit -m "feat: expose TimeController API to KubeJS"
 - [ ] **Step 4: 提交**
 
 ```text
-git add README.md build.gradle src/test/java/com/example/timecontroller/TimeControllerTestSuite.java
+git add README.md build.gradle src/test/java/com/timecontroller/TimeControllerTestSuite.java
 git commit -m "docs: document TimeController KubeJS API"
 ```
 

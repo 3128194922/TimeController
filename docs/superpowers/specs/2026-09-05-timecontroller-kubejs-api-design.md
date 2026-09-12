@@ -59,7 +59,7 @@ TimeController.list(event.level)           // 返回当前服务端所有 TimeSl
 
 ## 组件与数据流
 
-1. `kubejs.plugins.txt` 声明 `com.example.timecontroller.kubejs.TimeControllerKubeJSPlugin`。
+1. `kubejs.plugins.txt` 声明 `com.timecontroller.kubejs.TimeControllerKubeJSPlugin`。
 2. KubeJS 加载插件并调用 `registerBindings`，注册 `TimeControllerKubeJSBindings`。
 3. 绑定层将 KubeJS 的 Level、Player、Entity 和 Map/Collection 转换为 Minecraft 服务端对象，并严格校验参数。
 4. 绑定层根据 `mode` 创建现有的 `TimeSlowData`，使用 `TimeControllerMod.getUnifiedGameTime(server)` 生成起始 tick。

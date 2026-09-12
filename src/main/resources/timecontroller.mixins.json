@@ -3,7 +3,7 @@
   "minVersion": "0.8",
   "compatibilityLevel": "JAVA_17",
   "refmap": "timecontroller.refmap.json",
-  "package": "com.example.timecontroller.mixin",
+  "package": "com.timecontroller.mixin",
   "mixins": [
     "ClientboundMoveEntityPacketAccessor",
     "LevelMixin",

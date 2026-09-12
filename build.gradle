@@ -136,7 +136,7 @@ tasks.register('runTimeControllerTests', JavaExec) {
     description = '运行 Task 1-5 的 TimeController 纯 Java 回归测试套件'
     dependsOn testClasses
     classpath = sourceSets.test.runtimeClasspath
-    mainClass = 'com.example.timecontroller.TimeControllerTestSuite'
+    mainClass = 'com.timecontroller.TimeControllerTestSuite'
     ignoreExitValue = false
 }
 
