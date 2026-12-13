@@ -78,6 +78,8 @@ repositories {
 dependencies {
     minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
     annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
+
+    compileOnly files('../../MinecraftClient/.minecraft/mods/[kubejs]kubejs-forge-2001.6.5-build.26.jar')
 }
 
 def resourceTargets = ['META-INF/mods.toml', 'pack.mcmeta']
